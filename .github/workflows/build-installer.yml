@@ -1,9 +1,12 @@
 # Builds UGCW-Battle-AI-v<VERSION>-Setup.exe on Windows with Inno Setup.
 #
+# No third-party or GitHub-published actions: the repository only allows actions owned by mmtt-bit, so every
+# step is a plain command (git, the runner's Python, choco, gh).
+#
 # The modded game DLL is never in git: it is taken from the release package zip attached to the GitHub release
 # v<VERSION> (draft or published): ugcw-battle-ai-v<VERSION>.zip, which holds game-dll/Assembly-CSharp.dll.
-# - pull request / manual run: the exe is kept as a workflow artifact (download it from the run page)
-# - release published: the exe is also attached to that release
+# The exe is uploaded to that same release (replacing an older upload), for a pull request too: download it from
+# the release page (drafts are visible to the repository's maintainers only).
 name: Build installer
 
 on:
@@ -18,28 +21,33 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REF: ${{ github.event_name == 'release' && github.event.release.tag_name || github.event.pull_request.head.sha || github.sha }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || github.sha }}
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.10"
+      - name: Get the code
+        run: |
+          git init -q .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch -q --depth 1 origin "$REF"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%h %s'
 
       - name: Tests
-        run: python -m unittest discover -s tests
+        run: |
+          python --version
+          python -m unittest discover -s tests
 
       - name: Read VERSION
         id: v
-        shell: bash
         run: echo "version=$(tr -d '\r\n' < VERSION)" >> "$GITHUB_OUTPUT"
 
       - name: Get the modded DLL from the release package
         id: dll
-        shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.v.outputs.version }}
         run: |
           mkdir -p release-in
@@ -47,7 +55,7 @@ jobs:
             if [ "$GITHUB_EVENT_NAME" = "release" ]; then
               echo "::error::ugcw-battle-ai-v$VERSION.zip is not attached to the release v$VERSION"; exit 1
             fi
-            echo "::warning::No release v$VERSION with ugcw-battle-ai-v$VERSION.zip yet (a draft is enough): the exe is not built. Create it, then re-run this job."
+            echo "::warning::No release v$VERSION with ugcw-battle-ai-v$VERSION.zip yet (a draft is enough): the exe is not built. Create it, then run this again."
             echo "have=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
           echo "have=true" >> "$GITHUB_OUTPUT"
@@ -71,15 +79,10 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.v.outputs.version }}" installer\ugcw-battle-ai.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - uses: actions/upload-artifact@v4
-        if: steps.dll.outputs.have == 'true'
-        with:
-          name: UGCW-Battle-AI-v${{ steps.v.outputs.version }}-Setup
-          path: dist/*.exe
-
       - name: Attach the exe to the release
-        if: github.event_name == 'release'
-        shell: bash
+        if: steps.dll.outputs.have == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/*.exe --clobber -R "$GITHUB_REPOSITORY"
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          gh release upload "v$VERSION" "dist/UGCW-Battle-AI-v$VERSION-Setup.exe" --clobber -R "$GITHUB_REPOSITORY"
+          echo "::notice::UGCW-Battle-AI-v$VERSION-Setup.exe attached to the release v$VERSION"
