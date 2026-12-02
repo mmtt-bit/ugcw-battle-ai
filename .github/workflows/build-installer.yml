@@ -36,31 +36,43 @@ jobs:
         run: echo "version=$(tr -d '\r\n' < VERSION)" >> "$GITHUB_OUTPUT"
 
       - name: Get the modded DLL from the release package
+        id: dll
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.v.outputs.version }}
         run: |
           mkdir -p release-in
-          gh release download "v$VERSION" -R "$GITHUB_REPOSITORY" -p "ugcw-battle-ai-v$VERSION.zip" -D release-in --clobber
+          if ! gh release download "v$VERSION" -R "$GITHUB_REPOSITORY" -p "ugcw-battle-ai-v$VERSION.zip" -D release-in --clobber; then
+            if [ "$GITHUB_EVENT_NAME" = "release" ]; then
+              echo "::error::ugcw-battle-ai-v$VERSION.zip is not attached to the release v$VERSION"; exit 1
+            fi
+            echo "::warning::No release v$VERSION with ugcw-battle-ai-v$VERSION.zip yet (a draft is enough): the exe is not built. Create it, then re-run this job."
+            echo "have=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "have=true" >> "$GITHUB_OUTPUT"
           python -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); open('release-in/Assembly-CSharp.dll','wb').write(z.read(sys.argv[2]))" \
             "release-in/ugcw-battle-ai-v$VERSION.zip" "ugcw-battle-ai-v$VERSION/game-dll/Assembly-CSharp.dll"
 
       - name: Build the release package
+        if: steps.dll.outputs.have == 'true'
         run: python installer/build_package.py --dll release-in/Assembly-CSharp.dll
 
       - name: Install Inno Setup if missing
+        if: steps.dll.outputs.have == 'true'
         shell: pwsh
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
 
       - name: Build the exe
+        if: steps.dll.outputs.have == 'true'
         shell: pwsh
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.v.outputs.version }}" installer\ugcw-battle-ai.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - uses: actions/upload-artifact@v4
+        if: steps.dll.outputs.have == 'true'
         with:
           name: UGCW-Battle-AI-v${{ steps.v.outputs.version }}-Setup
           path: dist/*.exe
