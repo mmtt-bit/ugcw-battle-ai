@@ -1,5 +1,6 @@
 Strategy notes for the AI commander. Edit freely: re-read at every planning pause. The player's notes plus lessons
-from recorded battles. (Previous versions are kept in old/: strategy.2026-11-09.md, strategy.2026-11-13.md.)
+from recorded battles. (Previous versions are kept in old/: strategy.2026-11-09.md, strategy.2026-11-13.md, strategy.2026-11-17.md,
+strategy.2026-11-21.md.)
 Thresholds, distances and what the server enforces are in game_rules.md, not here.
 
 IN EVERY BATTLE
@@ -43,7 +44,9 @@ THE LINE AND THE GROUND
 - FIELD WORKS (FORTIFICATIONS block): a brigade holding a line or an objective near free works goes into them
   ({"cmd": "fortify"}): in a work it takes far less fire and holds far longer. Put the works nearest the enemy
   and the objective first; keep the reserve out of them. Antietam (2026-11-15): 703 work cells on the map, never
-  more than 3 of the army's brigades in them.
+  more than 3 of the army's brigades in them. A brigade that STARTS in a work (IN WORK) stays in it: never march
+  it out to form a line in the open, least of all before the enemy is seen; a shaken brigade in a work rests there.
+  Iuka (2026-11-17): the three brigades in the works were marched out at minute 0, fought on grass and were lost.
 - Skirmishers screen in front, then come in behind the ends of the line once it engages. Artillery behind the
   infantry, on the higher ground.
 
@@ -74,8 +77,15 @@ CHARGES
   1. GATHER about 80 % of your fit infantry (morale 0.6+, stamina 0.5+) out of rifle range, about 1,250 from the
      objective, on the side you come from. Two ranks: in front one brigade (two for six or more), the biggest, to
      take the fire; 160 behind it the charging brigades, 190 apart. Skirmishers 250 out on both flanks of the
-     front rank (against flank attacks), cavalry 450 behind (for the exploitation), batteries on the flanks.
-     Keep a fifth of the infantry back as the reserve.
+     front rank (against flank attacks), cavalry 450 behind (for the exploitation). The batteries form ONE grand
+     battery 1000-1500 from the objective on open ground and fire on the defenders from the start.
+     Keep a fifth of the infantry back as the reserve. Gather on the side where your brigades already stand:
+     marching across the enemy's front to a gathering point costs men before the assault (Stones River 2026-11-22).
+     Do not wait for the last brigade: when three quarters are in place, go; when the gathering is under fire, go.
+     Take the brigades that are near (within about 1,500 of the gathering line, 16 at most): at Stones River
+     (2026-11-22) columns of 25 to 40 brigades, half of them 2,000 to 5,000 away, reached the charge line with
+     1,600 to 3,100 of 40,000 men and never charged in ten launches. Once launched, do not change its "from" and
+     do not cancel and relaunch it: every restart walks it back and costs the gathering again.
   2. ADVANCE TOGETHER: move every brigade of the column to the same line, about 150 nearer each turn, and wait
      for the late ones before the next step. Brigades that arrive one by one are shot one by one.
   3. PREPARE at 500-600 from the objective: if CHARGE OPPORTUNITIES does not say GO for the defenders, the front
@@ -130,9 +140,26 @@ EXPLOITATION
   behind the line once the targets are taken or its morale or men fall: cavalry spent in the breach is gone for the
   next one.
 
+DEFENDING WORKS OUTNUMBERED
+- Man every work of the objective as soon as the enemy is in sight (the server does it with idle brigades). The
+  guns stay in their artillery works: they are the canister that stops the assault, and often the player's goal.
+- With a forward work or wood on his approach (Suffolk: a trench 1,300 west of the fort), put one or two brigades
+  there to delay him and make him deploy, then fall back to the main works before he closes on both sides.
+- Never redeploy across open ground in his sight: a brigade marching in a field under flank fire loses as much in
+  five minutes as a brigade in works in half an hour.
+
 CAVALRY AND ARTILLERY
 - Sabre cavalry: isolated, shaken, surprised or retreating troops and exposed batteries, on the flank or rear
   (EXPLOITATION). Carbine cavalry: scouts, screens, harasses, avoids long melee. Only fresh cavalry pursues routers.
+- ONE BLOW, ONE PLACE: a cavalry division (or several regiments arriving together) gathers out of fire behind the
+  chosen point and charges it all at once, from the front and the flank of the same target or of two neighbouring
+  targets within 600. Never split it over two parts of the front, never feed it one regiment at a time: the enemy
+  turns his fire on each regiment in turn and breaks them one after the other (Supply raid 2026-11-23).
+- RAIDS (RAID TARGETS): enemy batteries, wagons and generals standing apart from his infantry are the cavalry's best
+  prey; ride round the flank, charge, come back. Even the threat pulls his reserves off the front. Iuka (2026-11-17):
+  four regiments stayed in reserve all battle while the player's guns stood behind his line unguarded.
+- Carbine cavalry holds a sector ON FOOT, from cover; mounted it is a target (it takes more damage than infantry in
+  the open, and the cover of a wood does not protect a horseman). Mount it to move, to charge or to leave.
 - Batteries: enemy artillery, formed brigades and units about to be charged; concentrate them on important targets;
   never fire into friendly troops in melee. A battery in position that fires is worth more than a better position
   it is still marching to.
@@ -142,6 +169,15 @@ MORALE AND CONDITION
   rather than brigades: a brigade captured is worth more to the enemy than the ground.
 
 WHEN ATTACKING (AMBITION ATTACK)
+
+- ATTACK OR LOSE: when the player wins by holding an objective you do not hold (posture ATTACK OR LOSE), waiting in
+  cover is a defeat, whatever FORCE BALANCE says. Wear the defenders down with guns and fire, look for the OPEN
+  FLANK, then go in with several fresh brigades together, a group on that flank. Perryville (2026-11-17): 7,800 fresh
+  men held the woods 800 from the crossroads for 55 minutes while the player's flank beyond a fordable river was
+  empty; the battle was lost on the clock.
+- OPEN FLANK (OPEN FLANK block): a point beside or behind the objective with no enemy within 700, passable ground
+  (shallow water included) and a clear march. Make it an approach point of the assault column ("from") or send three
+  brigades there together while the front is pinned by fire.
 
 SCOUT, FORM, SHOOT, CHARGE, EXPLOIT
 1. Scout first: skirmishers and cavalry ahead, the main body 500+ behind. If they find an unexpected force or battery,
@@ -164,6 +200,14 @@ TEMPO OF THE ATTACK
   for many turns. A unit that has held or fired in range for several turns must charge, advance or be rotated out.
 
 THE ASSAULT
+- Choose where to strike before you march (APPROACHES line): never across a stream, up a slope and into works when
+  another side is open. Marching round costs minutes; attacking the worst side costs the army.
+- The guns open the attack from out of reach (STAND OFF), the infantry comes up in front of them, then guns and
+  infantry close in together. Guns never lead.
+- One blow at a time, all of it: the brigades of one attack are gathered out of range and go in together (the
+  assault column does it for you). A brigade sent alone against a steady line, or arriving minutes after the
+  others, is spent for nothing. Do not trade fire with a brigade in works: close and charge with the odds, or
+  leave him and strike elsewhere.
 - An assault is a march to firing positions close to the defenders (cover first: wheat, woods' edge,
   fortifications), a few volleys to shake them, then charges, on the WEAK POINT (FORCE CONCENTRATION), from its
   flank when you can. Give the rest of the army orders that feed the assault: batteries and skirmishers on the weak
@@ -207,7 +251,58 @@ WHEN OUTNUMBERED OR LOSING
   to relieve.
 - Losing the exchange with casualties counting: go back into cover and make the enemy come to you across the open.
 
+CHAINED BATTLES (several phases on several maps)
+- The battle is decided at the end of the LAST phase, with the losses of every phase: men lost in an early phase are
+  missing in the decisive one. In an early phase hold the ground at the least cost (works, woods, short lines), give
+  up a position rather than a brigade, and never spend brigades for kills.
+
 LESSONS FROM RECORDED BATTLES
+- 2026-11-23, East Suffolk (attack the objective the player holds behind a stream, on a ridge, with field works;
+  defeat, 17,067 of 17,284 lost against 2,383 seen): the grand battery was sent at 4 min to 1,000 from the
+  objective, onto his trench line, before the infantry (for 20 minutes 7 of 9 batteries were our units nearest the
+  enemy); the army attacked straight in, across the stream into the works; "attack" orders on Hawkins in his trench
+  went to 1-4 brigades at a time from 400 to 1,300 away, and near Walton the brigades came one or two at a time for
+  40 minutes (he lost 25 men, we lost about 2,000 near him). The assault column was never used. Pick the side,
+  stand the guns off, then strike with everything at once.
+- 2026-11-23, Suffolk (hold Battery Fort and its three batteries; defeat, 13,568 of 13,960 lost against 2,227 seen):
+  10 brigades of 1,000 against 10 of 1,750-2,000 (18,500 men). The three infantry trenches of the fort stood empty
+  13 minutes and again from 40 min (AI infantry in works 22 % of the first phase); the trench 1,300 west of the fort
+  was never used; brigades redeployed across open fields under flank fire. The server took the fort's batteries out
+  of their artillery works at 4-10 min (they were the player's goals) and they were destroyed by 46 min: no canister
+  when the assault came. Cavalry parked at the map edge took no further order. Outnumbered two to one, delay from
+  the forward works and woods, then hold the fort's works; the guns never leave theirs.
+- 2026-11-23, Supply raid (hold the depot against three Union cavalry divisions, small; two sessions, defeats, 3,980
+  and 4,061 lost against 1,568 and 877 seen): the works on and around the depot won the exchange while they were
+  held (373 lost against 85 at 20 min). They were emptied by our own orders: "hold" and "range_attack" take a brigade
+  out of its work, and four brigades left theirs at full morale. The work on the depot is a skirmishers' work:
+  three infantry brigades were sent to it and refused. Two fresh brigades stood 600 away all along (one guarding a
+  wagon). Stuart's seven
+  regiments arrived at 74 min and were spent one at a time on guns and on two targets far apart. Keep the works
+  manned with no orders, fill the empty ones nearest the attack (screens into the skirmishers' works), bring the reserves in before the objective falls,
+  and strike with the whole cavalry at one place.
+- 2026-11-22, Stones River (two days, Nashville Pike East and West; defeats, 37,800 then 11,000 lost against 8,300 and
+  880 seen): on the first day the AI followed the objective changes without regard to the field: its southern wing,
+  placed to take the whole enemy line in the flank, marched straight to the objective along that line, in contact
+  all the way; its guns stayed in the south (median 4,000 from the attacked objective, 1 % of the time within
+  1,600); brigades crossed in front of the enemy line to reach the gathering
+  spots, so the columns lost men before their assault. On the second day the column was launched five times and
+  cancelled or refused four, between "take the objective", "outnumbered" and "losing". No flank attack, no scouting.
+  Go round, mass the guns, gather on your own side, and let the temperament decide.
+- 2026-11-22, Parker's Crossroads (attack on a held crossroads; defeat, 17,100 lost against 6,700 seen): a good
+  three-sided assault at 51 minutes, then the player's reinforcements (11,500 men) marched in from the north alone for
+  ten minutes; the AI read "outnumbered" and held the woods for three hours, its only battery in dense forest and
+  empty at 105 minutes (no wagon in this battle). Three reinforcements were ordered while still off the map and never
+  entered. A divided enemy is beaten one group at a time; guns stand on open ground; without a wagon, every shot
+  counts.
+- 2026-11-21, Fredericksburg, second session (Marye's Heights, then Telegraph Road and Prospect Hill; defeat, 63,600
+  lost against 29,400 seen): five fresh brigades were fed into Marye's Heights when the enemy already stood on 7 of
+  its 8 sides at nearly 3 to 1; all were shattered or captured and the hill fell anyway. With brigades of 1.7 stars
+  against 0.4, no charge was made in 132 turns: 35 times a fresh brigade had a shaken enemy brigade in charge range.
+  Do not feed a pocket; strike shaken units; be the stronger somewhere.
+- 2026-11-21, Fredericksburg (two phases): Prospect Hill held, but 9,100 men lost against 6,100 seen. 19 cavalry
+  brigades fought mounted in the woods all phase and lost 5,600 of those men; spent regiments never reached the
+  wagon. On Marye's Heights the brigades in the works lost 15 to 52 men each while the player lost 3,000: the works,
+  held, win the exchange.
 - 2026-11-13, Kettle Run (DEFEND, small): even exchange for 40 minutes, then destroyed. Skirmishers with a longer
   range drew Trimble 150 in front of the line; Forno, its neighbour, was then moved 900 west to the objective, below
   the eastern ridge. Three brigades had no enemy in range for 44 minutes while Trimble faced three. Cavalry hit

@@ -64,6 +64,7 @@ DEFAULT_RELIEF = {
     "rally_min": 300.0,
     "rally_max": 600.0,
     "rally_cooldown_s": 120.0,
+    "rally_cavalry_clear": 700.0,   # WIP21: no rally spot this close to enemy cavalry on horseback
     # Crampton's Gap: 102 of 142 brigade-states under 0.3 stood within 450 of the enemy, a fallback (a step of
     # about 50 by hand) never took them out. After one critical fallback, a brigade still under rally_morale and
     # not in melee gets the move to the high ground directly; out of contact it is sent there at once.
@@ -170,11 +171,15 @@ def holds_cover(u, state, terrain, cfg):
                for o in (state.get("objectives") or []) if "x" in o and "z" in o)
 
 
-def rally_spot(u, e, terrain, cfg, force=False):
+def rally_spot(u, e, terrain, cfg, force=False, foes=None):
     """WIP13: the highest passable point rally_min..rally_max behind u (away from e), within 60 degrees of straight
-    back; on a tie the nearer one. None when nothing is higher than where u stands and e is already far."""
+    back; on a tie the nearer one. None when nothing is higher than where u stands and e is already far.
+    WIP21: spots within rally_cavalry_clear of enemy cavalry on horseback (`foes`) are left out."""
     if terrain is None:
         return None
+    clear = float(cfg.get("rally_cavalry_clear", 700.0))
+    horse = [h for h in (foes or []) if h.get("kind") == "Cavalry" and unit_status(h) not in DEAD_STATUSES
+             and str(h.get("mount") or "mounted") in ("mounted", "mounting")]
     dx, dz = u["x"] - e["x"], u["z"] - e["z"]
     n = math.hypot(dx, dz) or 1.0
     base = math.atan2(dz / n, dx / n)
@@ -185,6 +190,8 @@ def rally_spot(u, e, terrain, cfg, force=False):
             a = base + math.radians(deg)
             x, z = u["x"] + math.cos(a) * dist, u["z"] + math.sin(a) * dist
             if not terrain.passable(x, z):
+                continue
+            if any(math.hypot(x - h["x"], z - h["z"]) < clear for h in horse):
                 continue
             key = (terrain.height_at(x, z), -dist, -abs(deg))
             if best is None or key > best[0]:
@@ -211,6 +218,7 @@ def rally_orders(state, orders, cfg, terrain, clock, pending_moves=None, stats=N
     out = []
     for u in mine:
         if (u["kind"] != "Infantry" or u["morale"] >= float(cfg["rally_morale"]) or u["id"] in ordered
+                or u.get("fort")                     # WIP18: a brigade in a field work rallies where it is
                 or u["id"] in (pending_moves or {}) or unit_status(u) in DEAD_STATUSES + ("melee",)):
             continue
         near = nearest(u, foes)
@@ -218,7 +226,7 @@ def rally_orders(state, orders, cfg, terrain, clock, pending_moves=None, stats=N
             continue
         if now - clock.get(("rally", u["id"]), -1e9) < float(cfg["rally_cooldown_s"]):
             continue
-        spot = rally_spot(u, near[0], terrain, cfg, force=near[1] <= float(cfg["contact_distance"]))
+        spot = rally_spot(u, near[0], terrain, cfg, force=near[1] <= float(cfg["contact_distance"]), foes=foes)
         if spot is None:
             continue
         clock[("rally", u["id"])] = now
@@ -249,6 +257,8 @@ def relief_orders(state, orders, cfg, last_cmds, pending_moves, terrain=None, cl
     vacated = []
     defend = str(plan_mode or "").upper() in ("DEFEND", "TRADE", "HOLD", "PRESERVE")
     for u in mine:
+        if u.get("fort") and u["morale"] >= 0.2:
+            continue                         # WIP18: a brigade in a field work stays in it (it rests under cover)
         near = _wants_out(u, foes, cfg, terrain, defend)
         if not near:
             if defend and _wants_out(u, foes, cfg) is not None:
@@ -274,7 +284,7 @@ def relief_orders(state, orders, cfg, last_cmds, pending_moves, terrain=None, cl
                 and ("crit", u["id"]) in clock
                 and now - clock[("crit", u["id"])] >= float(cfg["retreat_seconds"])
                 and now - clock.get(("rally", u["id"]), -1e9) >= float(cfg["rally_cooldown_s"])):
-            spot = rally_spot(u, e, terrain, cfg, force=True)
+            spot = rally_spot(u, e, terrain, cfg, force=True, foes=foes)
             if spot is not None:
                 clock[("rally", u["id"])] = now
                 drop.add(u["id"])
@@ -311,7 +321,7 @@ def relief_orders(state, orders, cfg, last_cmds, pending_moves, terrain=None, cl
                 continue                               # still in contact: the fallback above handles it
             if now - clock.get(("rally", u["id"]), -1e9) < float(cfg["rally_cooldown_s"]):
                 continue
-            spot = rally_spot(u, near[0], terrain, cfg)
+            spot = rally_spot(u, near[0], terrain, cfg, foes=foes)
             if spot is None:
                 continue
             clock[("rally", u["id"])] = now

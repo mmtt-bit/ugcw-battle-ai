@@ -8,7 +8,7 @@ orders, the server checks them against the rules of the game, and the game resum
 It follows the design of [rome-battle-ai](https://github.com/Cegli865/rome-battle-ai) by Cegli865
 (Total War: ROME REMASTERED), adapted to Ultimate General: Civil War (Unity 5.4.4, Mono).
 
-> **Status: beta (v0.1.4-beta).** Tested on a few missions, one battle at a time, on Windows.
+> **Status: beta (v0.1.5-beta).** Tested on a few missions, one battle at a time, on Windows.
 > Expect rough edges. Bug reports with the server console text and the files in `logs/` and
 > `reports/` are welcome.
 
@@ -36,6 +36,15 @@ large battles, and the perk effects of the J&P Rebalance mod (`server/perks/`). 
 
 ## Install
 
+**Easy way (Windows):** download `UGCW-Battle-AI-v0.1.5-beta-Setup.exe` from the
+[Releases](https://github.com/mmtt-bit/ugcw-battle-ai/releases) and run it (or extract
+`ugcw-battle-ai-v0.1.5-beta.zip` and double-click `INSTALL.bat`). It installs Python 3.10 if needed, finds the game,
+backs up the original `Assembly-CSharp.dll`, installs the ready-made modded DLL and the server, asks for the model and
+the main options, and creates shortcuts (start the server, change options, reinstall the DLL after a Steam update,
+restore the original DLL). Sources: [`installer/`](installer).
+
+**By hand:**
+
 1. **Plugin.** Back up `Assembly-CSharp.dll` from `<game>\<game name>_Data\Managed`, then follow
    [`plugin/INSTALL.txt`](plugin/INSTALL.txt): add the 12 classes with dnSpy and one line,
    `UgcwAi.Bootstrap.Init();`, at the start of `BattleLogic.Run()`, then *File > Save Module*.
@@ -44,8 +53,12 @@ large battles, and the perk effects of the J&P Rebalance mod (`server/perks/`). 
    `"dry_run": true` logs the orders without sending them; set it to `false` to let the AI play.
 4. Start the game and a battle. The game log shows `[UgcwAi] loads`; F6 toggles the reasoning panel.
 
-No game file is part of this repository. A ready-made modded DLL, if one is published, goes in the
-Releases, never in the git tree, and only fits the game version it was built from.
+No game file is part of this repository. The ready-made modded DLL is published in the Releases only (inside the
+release zip and the Setup.exe), never in the git tree, and only fits the game version it was built from.
+
+To build the release files: `python installer/build_package.py --dll <modded Assembly-CSharp.dll>` makes
+`dist/ugcw-battle-ai-v<VERSION>.zip`; the [Build installer](.github/workflows/build-installer.yml) workflow turns it
+into the Setup.exe with Inno Setup (`installer/ugcw-battle-ai.iss`).
 
 ## Configuration
 

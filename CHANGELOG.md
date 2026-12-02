@@ -1,5 +1,412 @@
 # Changelog
 
+## 0.1.5-beta (2026-12-02)
+
+Nine work-in-progress builds (WIP18 to WIP26), each made after a recorded battle: Perryville, Iuka, Fredericksburg,
+Parker's Crossroads, Stones River, Supply raid, Suffolk and East Suffolk. Details per build below.
+
+Highlights:
+- Installer: UGCW-Battle-AI-v0.1.5-beta-Setup.exe (Releases) or INSTALL.bat in the zip. It installs Python 3.10 if
+  needed, finds the game (Steam, GOG), backs up the original Assembly-CSharp.dll, installs the modded DLL and the
+  server, asks for the model (Claude Code, Ollama, OpenAI-compatible) and the main options (llm_plus / full staff /
+  llm_only, dry run, general's temperament), and creates shortcuts: start the server, change the options,
+  reinstall the DLL after a Steam update, restore the original DLL. Nothing is deleted: replaced files go to
+  backup-<date>/. Sources in installer/.
+- Doctrine: commander's temperament (doctrine.aggressiveness, "random" for a new general each battle), assault
+  approaches chosen by the ground (approaches.py), attacks in mass with the odds checked (attack_mass.py), a grand
+  battery that stands off until the infantry is in front (grand_battery.py), reserves sent to a held objective under
+  attack (reinforce.py), early rotation (rotation.py), cavalry fighting on foot (cavalry_foot.py), recon riders.
+- Plugin (Orders, Commands): a hold or range_attack order no longer takes a brigade out of its field work; a unit that
+  once stood on the map stays controllable at the map edge. See plugin/INSTALL.txt to upgrade a 0.1.4 DLL.
+- game_rules.md and strategy.md rewritten after each battle; previous texts kept in server/old/.
+
+### WIP26 (2026-11-24, East Suffolk: guns stand off, where to attack, attacks in mass)
+Server and texts (no plugin change). Marc's report on East Suffolk (the AI attacks the objective he holds behind a
+stream, on a ridge, with field works; two phases, defeat, 17,067 of 17,284 lost against 2,383 seen): the guns
+arrived well before the infantry, exposed; the AI attacked at the worst place (relief, stream, works); it traded
+fire instead of closing to charge; it sent brigades one by one against a brigade further north. Measured on
+battle-20261123-183845.jsonl:
+- grand_battery.py put its line 1,000 from the objective at 3.8 min, before any enemy was seen: x 1,580-1,680, on
+  the player's trench line (x 1,250-1,900); from 10 to 30 min 7 of 9 batteries were the units nearest the enemy,
+  500-800 ahead of the infantry (infantry 1,100-1,500 from him). The band was measured from the objective, not from
+  his line, and infantry cover was only a bonus in the score.
+- The model never used the assault column. Its "attack" orders on Hawkins (1,300 men in InfantryTrench0, morale
+  0.95-0.99) went to 1-4 brigades at a time from 418 to 1,326 away (42.9, 45.9, 48.8, 76.2, 90.1 min). Near Walton
+  (1,750 men, west of the stream) the brigades came within 600 one or two at a time from 30.6 to 67 min: Walton
+  lost about 25 men, the AI about 2,000 near him.
+- The army attacked straight from where it stood (east): one stream to wade, works, the ridge.
+
+Changes:
+- grand_battery.py: STAND OFF. Every spot keeps 900 from known enemies and stays behind our infantry front unless
+  two fit brigades stand in front of it (then 450 as before); rings run out to 3,000 from the objective; a line
+  standing off closes in when a covered nearer one exists (at most every 120 s, no flip-flop); a battery already
+  in the band but exposed is moved. The GRAND BATTERY line says when it stands off.
+- New approaches.py: APPROACHES line (attacking an objective the player holds, plan not DEFEND/TRADE): sectors
+  every 30 degrees on our side, the strip 1,500-350 from the objective walked every 50: streams waded, bridges and
+  fords, field works within 250, height steps climbed, woods, enemy men seen; best two, worst, and the straight
+  way from the army, with the start point for the assault column's "from".
+- New attack_mass.py (llm_plus and full mode, the model's infantry attack / charge orders): odds 1.5 to 1 (2 to 1
+  against works, half against a shaken target, none against one falling back), else the brigades wait 700 from
+  him (ATTACK HELD line); brigades more than 350 apart in distance wait for each other (ATTACK FORMING, 180 s at
+  most), then all go in the same turn.
+- game_rules.md (GRAND BATTERY stand-off, APPROACHES, ATTACK HELD / FORMING), strategy.md (THE ASSAULT: choose the
+  side, guns never lead, one blow at a time; lesson), LLM_PLUS_NOTE, config.json (approaches, attack_mass,
+  grand_battery stand-off keys); previous texts in server/old/*.2026-11-24.md.
+- Replayed (open loop) on the East Suffolk log: 0 errors in both phases; the battery line goes to x 3,140-3,400
+  at 3.8 min (behind the infantry) instead of x 1,580-1,680, and closes to x 2,970-3,060 at 15 min as the
+  infantry comes up; 12 attack orders held for want of men, the 45.9 min attack of four brigades on Hawkins
+  launched together; APPROACHES at 5 min: best from the north-east, the straight way east crosses the stream into
+  a work.
+- Tests: 268 pass (+7 in tests/test_wip26.py).
+
+### WIP25 (2026-11-23, Suffolk: map edge, guns in their works, garrison)
+Server, texts and plugin (Commands.cs: recompile; the server part works without it). Marc's report on Suffolk (hold
+Battery Fort; the player also wins by destroying its batteries Caskie, Dearing and Stribling; two phases, defeat,
+13,568 of 13,960 lost against 2,227 seen). Measured on battle-20261123-132309.jsonl:
+- All 23 units were on the field from the first state (no reinforcements). But units that reached the field's edge
+  were taken for reinforcements walking in and got no order again: Hays - 1st BDE (330 men, morale 1.00) sent by
+  the recon to x = -299.8 (field from -311.4) stood there from 34 to 113 min; Baker - 2nd BDE the same from 87 min;
+  in phase 2 rally, rotation and model moves to z = 4,290-4,334 left Armistead, Benning, Anderson and Ferbee at
+  z = 4,344, off the field from 73-90 min, shot down with no order reaching them (12 orders not sent).
+- gunline.py ("batteries out of the woods") moved Dearing and Caskie out of their artillery trenches at 3.8 min and
+  Stribling at 9.5 min; out of the works all three were shattered by 46 min (the fort fell at 47 min).
+- The model sent infantry 12 times into the artillery trenches the guns had left ("no free work within 150");
+  the fort's three infantry trenches stood empty for 13 minutes and again from 40 min (AI infantry in works 22 % of
+  phase 1); the trench 1,300 west of the fort was never used. 10 brigades of 1,000 faced 10 of 1,750-2,000.
+
+Changes:
+- New edge.py (last pass, every mode): move destinations and waypoints 200 inside the field; a unit seen on the
+  field before that stands within 120 of the edge with no order is walked back in (not in model-only mode); the
+  server's own off-field flag is lifted for units seen on the field (the plugin's offField still counts).
+- Commands.OnField (plugin): a unit that has stood inside the world bounds once stays controllable at the edge.
+  The DLL in game-dll/ is Marc's WIP25 build (Orders.cs WIP24 + Commands.cs WIP25, checked: only the
+  seenInBounds field added against the WIP24 build).
+- gunline.py skips batteries in works; works_keep_filter drops every server move / pack / fallback for a battery in
+  a work (morale 0.2+); the model's own orders still go through hold_works_guard.
+- works.work_kind: "Artillery..." works take batteries only (FORTIFICATIONS says so, names the nearest battery).
+- reinforce.py: garrison: once an enemy is seen within 3,000 of a held objective, its free works are manned by idle
+  fresh brigades (works only).
+- goals.protect_lines: PROTECT line for our units named in DestroyUnit goals.
+- game_rules.md (artillery works, PROTECT, MAP EDGE, garrison), strategy.md (DEFENDING WORKS OUTNUMBERED, lesson),
+  LLM_PLUS_NOTE; previous texts in server/old/*.2026-11-23b.md.
+- Replayed (open loop) on the Suffolk log: 0 errors; no battery move from its work; InfantryTrench3 and 2 manned at
+  3.8 min; 42 moves pulled inside the field.
+- Tests: 261 pass (+6 in tests/test_wip25.py).
+
+### WIP24 (2026-11-23, Supply raid: works, reserves, massed cavalry)
+Server, texts and plugin (Orders.cs: recompile the DLL; the server fix works without it). Marc's report on the Supply
+raid (hold the depot against three Union cavalry divisions; two sessions: interrupted at 95 min, 3,980 lost against
+1,568 seen; defeat, 4,061 lost against 877 seen, depot lost at 68 min): the defence gave up its works easily, never
+reinforced the attacked positions while brigades in other works did little, and Stuart's cavalry split its charge
+over several units. Measured on battle-20261123-120147.jsonl (both sessions):
+- Works: every "hold" (5) and "range_attack" (2+2) sent to a brigade in a work had it OUT of the work at the next
+  state, at full morale (5th SC at 28.5 min; 6th SC, 2nd SC - 2nd BDE and 1st SC - 2nd BDE together at 51.4 min,
+  when the model wrote "I keep the works"). Cause: Orders.Hold / Orders.Engage call CancelActions() first. The other
+  departures from works were morale breaks.
+- Reserves: the work on the depot itself (TentFortification1) stood empty from 45.7 min until the depot fell. It is
+  a skirmishers' work: output_log shows "Fortify ...: no free work within 150 of 2413,5136" five times for 5th SC,
+  2nd SC - 1st BDE and 6th SC (Tent and Farm works only ever held skirmish-kind units, the Infantry* works infantry).
+  1st SC - 1st BDE (morale 0.90-0.95) held 645 away for 30 minutes; 2nd SC - 1st BDE (0.92-0.98) was taken as a
+  wagon escort at 36 min and followed the wagon away.
+- Cavalry: seven regiments arrived at 74 min. The raids sent them one per turn at Tidball or Martin (74.3 to 78.1),
+  each alone ("taken" kept two regiments off one target in a turn); the recon sent four others to the map's ends;
+  the model then split its charge at 79 min (three on Doster, three on Wyndham). Tidball counted as isolated
+  because dismounted cavalry comes in the state as "Skirmish" and the raid guard looked for infantry only. The
+  model's staging order of 73.3 did not protect the cavalry: on the quiet turns that followed it was "idle".
+- Strikes: 1st SC - 1st BDE was sent at Davis (746 men, morale 0.99, kind Skirmish) at 37 min: 0.98 to 0.35 morale.
+
+Changes:
+- works.works_keep_filter (last word, every mode): no hold / range_attack for a brigade in a work. Orders.cs
+  (WIP24): Hold and range_attack are ignored for a unit with a Fortification (log line), attack / charge still leave.
+- New reinforce.py: an objective we hold with more enemy men within 800 than 1.2 times our fit men within 500 gets
+  fresh infantry with no model order (or hold) from within 1,600: into its free works (nearest the attack first,
+  "fortify" x, z), else to a post 180 in front; a brigade in a quiet work may move work to work; a fresh skirmish
+  screen may fill a free screen work. RESERVE TO OBJECTIVE line. Runs in the WIP21 pass before the rotation.
+- works.infantry_work: a work named Tent or Farm takes skirmishers only unless seen holding infantry; FORTIFICATIONS
+  marks it "(skirmishers only: infantry is refused)" and names the nearest screen instead of a brigade.
+- escort.py: no escort from within 900 of a held objective with enemies within 1,200; an escort there is released.
+- cavalry.raid_orders: massed raids (one target per turn, every idle regiment that reaches it, far ones close up
+  first, all charge in the same turn; one lone raid per turn otherwise); model orders of the last 4 minutes make a
+  regiment busy (planner.model_clock); a steady Skirmish of 300+ men guards a raid target.
+- cavalry.mass_cavalry_charges: the model's cavalry charges of one turn on targets 600+ apart are turned on the main
+  target (most chargers, then the shakiest), for regiments within 1,500 of it.
+- recon.py: one rider at a time (max_riders), never a regiment the model ordered recently or waiting with a raid.
+- prompting.strike_ok: a steady skirmish-kind target is weak only with at most half the charger's men.
+- game_rules.md (FIELD WORKS, RESERVE TO OBJECTIVE, MASS THE CAVALRY, escort), strategy.md (ONE BLOW, ONE PLACE,
+  lesson), LLM_PLUS_NOTE; previous texts in server/old/*.2026-11-23.md. Also fixed a missing line break before
+  WAGON ESCORT in game_rules.md.
+- Replayed (open loop, recorded states and answers) on the second session: 0 errors; 5 reserve orders (the first
+  at 49.5 min, 1st SC - 1st BDE to a post in front of the depot; a screen into the depot's Tent work at 58 min);
+  16 lone raids (WIP23 code, same replay) become one raid of four regiments together; 1 model charge massed (79 min);
+  3 recon rides instead of 11. First session: 0 errors, no reserve free (every brigade was already at the depot).
+- Tests: 255 pass (+16 in tests/test_wip24.py).
+
+### WIP23 (2026-11-22, Stones River battle log measured)
+Server and texts only (WIP17 DLL). Measured on battle-20261122-134009.jsonl (both days; day 1: 3 phases, day 2:
+107 min), with the WIP21 code that played it and the WIP22 code replayed on the same states and answers:
+- 10 assault columns on day 1 and 2 on day 2, no general charge. Columns of 25 to 40 brigades taken across the map:
+  at the charge line the median member stood 1,700 to 2,500 from the objective and the last tenth 3,400 to 5,000;
+  1,600 to 3,100 of 40,000 men were within reach at 87, 132 and 136 min, 2,532 against 12,017 on day 2 (TOO FEW).
+  The steps went on by timeout (150 every 150 s = the median infantry speed, so half the column fell back at every
+  step). Day 1 phase 3: the column lost 5,400 to 5,900 men without reaching the charge line.
+- A new "from" for the running column restarted it from the gather line (186 and 216 min, both in mid-advance).
+- Marches within 500 of an enemy (outside the last 700): 651 of 1,637 long moves in phase 2, 414 of 1,393 in
+  phase 3; all but 4 were server marches, nearly all the column's (1,008 column marches near the enemy were longer
+  than 1,500: brigades crossing to a gathering spot far away). The WIP22 routes keep 500+ for 336 of the 651 in
+  phase 2 but only 23 of 414 in phase 3, where the gathering spots themselves were in the fire: hence max_join.
+- Batteries: median 2,777 / 4,038 / 1,945 from the attacked objective (phase 2, phase 3, day 2), within 1,600 15 %,
+  1 % and 20 % of the time. Replayed with WIP22: a grand battery of 8 to 11 batteries 1,000-1,460 from the objective.
+- Replayed with WIP22: no error in 387 states; 102 routed marches, 15 recon rides and 10 reports; on day 1 at 259 and
+  262 min the relaunch was refused (39-40 % lost, balanced general).
+
+Changes (column.py):
+- Only fit brigades within `max_join` 1500 of a gathering spot join, `max_brigades` 16 at most (and 80 %).
+- At the gather timeout (now 600 s) and at a forced step (now after 180 s, 150 per step), members still `straggler`
+  700 from their spot leave the column as the reserve; fewer than 2 brigades left: dissolved.
+- A new approach for the running column on the same objective is ignored ("kept: cancel first").
+- A cancelled column steps back `cancel_back` 300 from its current line, not to the gather line.
+- At the charge line, TOO FEW after `cancel_wait_s`: it still charges with `charge_floor` (0.75; doctrine 1 - 0.5 x
+  aggressiveness) of the defenders' men.
+- WIP22's step 200 / 120 s and gather timeout 480 s are withdrawn (faster than the infantry walks); step_tolerance 150.
+- LLM_PLUS_NOTE and strategy.md (column) updated; previous doctrine in server/old/*.2026-11-22c.md.
+- Tests: 239 pass (+4).
+
+### WIP22 (2026-11-22, after Stones River in llm_plus)
+Server and texts only (WIP17 DLL). Marc's report (two days; day 1: 3 phases, 274 min, defeat, 37,824 lost of 92,694
+against 8,300 seen; day 2: 107 min, defeat, 11,042 of 50,158 against 880 seen) and output_log.txt (no battle log
+jsonl this time: plugin lines only, counted per phase):
+- Day 1: the AI followed the objective changes without regard to the field; its southern wing, placed to take the
+  whole player line in the flank, marched straight to the objective along that line. Cause found in the code: in
+  llm_plus the routes (routes.py) were never applied (add_routes ran in full mode only): every march was a straight
+  line. Plugin log: 2,765 and 3,815 moves in phases 2 and 3 for 52 and 78 units, up to 99 moves for one unit.
+- The guns stayed in the south while the main attack went in elsewhere.
+- The assault columns took too long to gather and lost men while brigades crossed in front of the player's line to
+  reach their spots; column members were sent their move again at every state (the game restarts the path).
+- Day 2: the column was launched at 0, 7, 14, 50 and 61 min, cancelled at 30, refused at 34, 45, 78 and 87 (the
+  model's own assessment): "take the objective" against "outnumbered" and "losing", nothing to decide between them.
+- No flank attack, no scouting with the cavalry.
+- Found on the way: goals.must_take matched the goal keys to the objectives by name prefix only, and the game's keys
+  differ ("NashvilleTurnPikeEast" for "Nashville Pike East", "MaryesHeights_Fredericksburg", "TelergraphRoad_..."
+  sic): MUST_ATTACK and ATTACK OR LOSE never showed at Stones River or Fredericksburg.
+
+Changes:
+- routes.py: Danger field from known enemies (fire range + 300, x4, x10 inside; batteries half; last 700 and first
+  250 free; at most twice the straight time); add_routes now runs in llm_plus (after cavalry_foot) and again after
+  WIP22 in full mode; 24 routes per turn. works.open_flank_points accepts a routed march (OPEN FLANK says "by a march
+  round his line" and how to give the point to the assault column).
+- New grand_battery.py: while an assault column runs, or the plan attacks, or (llm_plus) the player holds an
+  objective he wins by holding and our infantry is within 3000, the fit batteries (not in works) are massed in one
+  line 70 apart, 1000-1500 from it on the attack's side, on open ground with infantry in front, and fire on its
+  defenders; those already in the band on open ground fire where they stand; a battery already marching to its
+  spot is not sent the move again. column.take_guns false.
+- column.py: known enemies for the gather clearance; no move re-sent to a member already marching to its spot;
+  advance at 75 % in place (80), after 8 min (12), or at once when 6 % of the column's men are lost while gathering;
+  steps of 200 (150), forced after 120 s (150).
+- New temperament.py: COMMANDER'S TEMPERAMENT line (bold/reckless: objective first; careful: army first; balanced:
+  one prepared assault at even odds where it strikes) with a loss budget (20 / 33 / 50 % at 0 / 0.5 / 1); budget
+  spent and under 0.7: a new assault column is refused. doctrine.aggressiveness "random" draws a new general at the
+  start and after every battle; apply_doctrine also sets column cancel_morale and cancel_wait_s, plan abandon_ratio
+  and resume_ratio.
+- New recon.py: fresh mounted cavalry left without orders scouts both ends of the enemy line every 5 minutes (700
+  beyond, 300 towards his rear, 650 from every known enemy), watches 1 minute, RECON line with the reports.
+- goals._same_objective: letters only, map suffix dropped, the goal's message first, close spelling, best match only.
+- LLM_PLUS_NOTE (routes, grand battery, recon, faster column), game_rules.md (MARCHES, COMMANDER'S TEMPERAMENT, GRAND
+  BATTERY, RECON), strategy.md (column gathering, lesson); previous versions in server/old/*.2026-11-22b.md.
+- Replays (stub model, positions as played; Stones River has no log): Parker's Crossroads 333 states 0 errors, ATTACK
+  OR LOSE in 58 of 78 calls (0 before the key fix), 6 routed marches, 8 recon rides and 5 reports; Fredericksburg
+  2026-11-21 471 states 0 errors, 115 routed marches (15 left straight), grand battery in 41 turns (39 with no open
+  ground in the band), 17 recon rides; Fredericksburg first session 315 states 0 errors, 55 routed marches.
+- Tests: 235 pass (218 + 17 in tests/test_wip22.py).
+
+To check in game: "Server (WIP22: grand battery, recon)" lines in the server console; marching brigades bending
+round the enemy line (waypoints); GRAND BATTERY, RECON and COMMANDER'S TEMPERAMENT in the prompt; "Doctrine: a new
+general for this battle" when aggressiveness is "random".
+
+### WIP21 (2026-11-22, after Parker's Crossroads in llm_plus)
+Server and texts only (WIP17 DLL). Measured on battle-20261122-092954.jsonl (second run from the autosave; defeat,
+17,142 men lost against 6,705 seen; the first run ended in a draw after 52 minutes):
+- 45th Tenn (#4083), 31st Ala (#4086) and the 3rd Tenn battery (#4081), 3,200 men, arrived at 41 min about 20 beyond
+  the west edge and never entered: 17 move orders (model and server) reached them while they were off the field,
+  each cancelled the game's entry march and they slid along the world bound to (-4117, -494). The off-field rule
+  (discipline.offmap_orders) ran only in full mode.
+- From 188 min the turns crashed whenever an enemy was in sight (TypeError in exchange._line_geometry: the two stuck
+  brigades on the same spot made sorted() compare unit dicts): 94 of the last 96 states sent no order, and the model
+  was not called from 186 to 254 min.
+- Good three-sided assault at 51 min; the player's reinforcements (4 then 6 units, 8,000 to 11,500 men) marched in
+  from the north alone from 62 to 71 min while the garrison of the crossroads stood 1,600 to 2,500 away; from 86 min
+  the model read "outnumbered 0.6" / "2 to 1" and held the woods to the end.
+- No AI supply wagon in this battle. The only battery on the field (5th Ky, #4051) stood in dense forest in 220 of 253
+  states (70 % damage), median 630 from the nearest enemy; empty at 105 min. Brigades dry from about 150 min.
+- Four AI units captured (after melee or routing); no player cavalry in this battle.
+
+Changes:
+- Off-field units (A): sanitize drops the model's orders to them, the unit table says ENTERING THE FIELD, and the end
+  of every turn (llm_plus, llm_only) drops any order to them; the plugin's offField flag works without a terrain scan.
+- Fix: exchange._line_geometry sorts on the projection only (the crash above).
+- New detail.py (B): CONCENTRATE line when the enemy stands in groups 1000+ apart and one is beatable at 1.15 to 1
+  (stars and morale counted) by the fit brigades within 2200 once a screen of 35 % of each other group's strength is
+  set in cover; names the target, the attack brigades and the screen; kept between turns; "act this turn" when the
+  groups close in. Replay: 62 to 71 min, on the marching reinforcements (1.13 to 2.04 to 1, 7 to 9 brigades, screen 3
+  to 4).
+- New ammo_economy.py (C): with no supply wagon alive, NO SUPPLY WAGON line (average left, driest units) and no
+  ordered battery shot farther than 700 (model and server). The game fires by itself within range: no hold-fire order.
+- New gunline.py (D): a battery 2 minutes in forest or dense forest while in action moves to the best open spot within
+  600 (grass, road; scrub, wheat) with our infantry in front, 350+ from the enemy, within its range; once per 5
+  minutes. Replay: #4051 would have left the dense forest at 11 min (to grass 400 away).
+- New rotation.py (E, F): llm_plus early rotation (in contact under 0.55, 0.45 in cover: swap with a fresh brigade
+  within 900, 2 per turn); in full and llm_plus, shaken units (under 0.45 or falling back) with enemy horse within
+  800 and no steady brigade near go behind the nearest steady brigade; relief.rally_spot keeps 700 from enemy horse.
+- New ratio.py (G): one force-ratio format in every prompt line ("you lead 1.6 to 1", "you are outnumbered 2.3 to 1",
+  "even").
+- game_rules.md (PLAN AND POSTURE, UNIT STATES, ARTILLERY, AMMUNITION AND SUPPLY WAGONS) and strategy.md (lesson);
+  previous versions in server/old/*.2026-11-22.md. Config blocks detail, ammo_economy, gunline, rotation;
+  relief.rally_cavalry_clear.
+- Replays (whole log through the planner with a stub model, positions as played): Parker's Crossroads 333 states,
+  0 errors (78 with the WIP20 code), CONCENTRATE in 3 of 78 model calls, NO SUPPLY WAGON in all, 8 battery moves out
+  of the woods; Fredericksburg (2026-11-21) 471 states, 0 errors, 79 early rotations, 55 shaken units sent behind a
+  steady brigade with enemy cavalry near, 166 battery moves (repeated: positions do not change in a replay).
+- Tests: 218 pass (198 + 20 in tests/test_wip21.py).
+
+To check in game: no order to units entering ("[UgcwAi] ... cross the border" warnings gone, reinforcements walk in);
+"Server (WIP21: guns, rotation, rally)" lines in the server console; CONCENTRATE in the prompt when the enemy is
+divided; a battery leaving the woods unpacks on arrival.
+
+### WIP20 (2026-11-21 evening, after the second Fredericksburg session: Marye's Heights, then Telegraph Road and Prospect Hill)
+Server and texts only (WIP17 DLL). Measured on battle-20261121-152149.jsonl (defeat, 63,594 lost against 29,415 seen;
+the report's phase table worked: 6,142 / 32,801 / 24,651):
+- Marye's Heights: enemy on 7 of 8 sides at nearly 3 to 1 from 404 min; five fresh brigades (6,357 men) were sent in
+  between 406 and 443 min and ended with 2,688 men, all shattered or captured; the hill fell at 448 min.
+- Telegraph Road (lost 640 min): from 703 min four cavalry regiments rode 6 to 7 km to retake it ("no enemy within
+  1200": the 12 to 17 units seen there 15 minutes before were out of sight; RETAKE TARGET, STALEMATE and ASSAULT
+  COLUMN all pointed at it); two were shattered on the way.
+- 274 charge opportunities listed: 261 TOO FEW, 12 RECONSIDER, 1 PREPARE, 0 GO; 2 charges in 132 turns. AI infantry
+  1.69 stars on average against 0.40; 35 cases of a fresh AI brigade with a shaken enemy brigade in charge range.
+- At Prospect Hill the AI had 22 to 25 brigades (19,000 to 22,000 men, 1.4 stars) against about 16,000 (0.4 star) and
+  read "outnumbered, so I hold" (global ratio 0.44 to 0.63) at every turn.
+- cavalry_foot worked in game (11 "Mount N -> dismount", dismounted within one state) but never fell back: the
+  regiments were remnants (25 to 40 % of their men) bleeding 3 to 5 men a minute at 400 to 460; 7 of 11 shattered on
+  foot with morale 0.35 to 0.59.
+- All four AI wagons were captured (345, 382, 605, 683 min); the last one stood 1.6 to 2.5 km from any brigade
+  while three cavalry regiments rode at it for 20 minutes.
+
+Changes:
+- New pocket.py: OBJECTIVE ENCIRCLED (6 of 8 sides within 1300, 2 to 1, remembered enemies counted) with the way out;
+  moves from outside into it are dropped. reachable(): an objective out of reach (2500, or half the time left at
+  1.1 units/s) is no RETAKE TARGET, no ATTACK OR LOSE, no MUST_ATTACK slack; OBJECTIVES advice OUT OF REACH.
+  OBJECTIVES strengths and the assault-column offer count enemies last seen there; the offer counts only the fit
+  brigades within reach.
+- Charges: STRIKE verdict (prompting.strike_ok: fresh charger, shaken/retreating target or guns/skirmishers within
+  its charge range, no steady enemy within 250 of the target); stars count 10 % each in the zone (STAR_WEIGHT).
+  New strike.py: in llm_plus/full the server orders strikes the model leaves out (2 per turn, 1 per brigade per
+  10 min, never from works or with the last unit on an objective) and walks the brigade back after a minute.
+- situation.local_advantage_lines: LOCAL ADVANTAGE near an objective (outnumbered overall, 1.3 to 1 there within
+  1500, stars counted).
+- New escort.py: enemy cavalry, skirmishers or running infantry (1.8 units/s+) within 1000 of a wagon: an escort
+  (nearest fit brigade out of contact, infantry first against cavalry) stands 120 from the wagon on the threat's
+  side; no escort near: the wagon drives to the nearest brigade; prompt lines WAGON ESCORT / WAGON IN DANGER.
+- cavalry_foot: no dismount under 40 % of its men or at 2 to 1 within 600; on foot it leaves under 30 %, after losing
+  15 % since dismounting, or at 2 to 1.
+- Fix: prompting.artillery_risk_lines crashed when no clear spot was found behind a threatened battery (twice in the
+  replay of this battle, WIP19 too).
+- game_rules.md (OBJECTIVES, CHARGES, AMMUNITION AND SUPPLY WAGONS, CAVALRY), strategy.md (lesson); previous versions
+  in server/old/*.2026-11-21.md. Config blocks pocket, strike, escort; posture sector_*; cavalry_foot keys.
+- Replay of the battle (whole log through the planner with a stub model, positions as played): 0 errors; prompt
+  lines OBJECTIVE ENCIRCLED 40 turns (Marye's Heights from 380 min), OUT OF REACH 27 (Telegraph Road from 669 min:
+  the cavalry ride would not have been suggested), LOCAL ADVANTAGE 32 (Prospect Hill 580 to 680 min), STRIKE 24;
+  13 of the model's moves into an encircled objective dropped (the 406 to 443 min reinforcements included); 36
+  server strikes; escorts assigned to all four wagons (19, 48, 191 and 5 minutes before their capture); cavalry_foot
+  7 dismounts and 10 rides back instead (the remnants that were shattered on foot now ride back).
+- Tests: 198 pass (179 + 14 in tests/test_wip20.py + 4 cavalry_foot + 1 planner test, Wip20Planner).
+
+To check in game: "Strike: X charges Y" and "Escort: X guards wagon" in the server console; that a struck brigade
+walks back; wagons kept behind brigades; OBJECTIVE ENCIRCLED lines and dropped moves ("Pocket: move of ...").
+
+### WIP19 (2026-11-21, after Fredericksburg in llm_plus, two phases, left during the second)
+Server and texts only: the WIP17 DLL is enough (the `mount` command and the `mount` / `canDismount` fields were
+already in the plugin; never used until now: check "[UgcwAi] Mount" lines in output_log.txt).
+
+Measured on the battle (log battle-20261121-100603.jsonl):
+- The report said 50,819 men lost (k/d 0.18). At the end of the Prospect Hill phase the game took Jackson's 51
+  units (40,765 men) off the map; they were counted "gone". Real losses: phase 1 (192 min) about 9,370 against
+  6,100 seen, phase 2 (118 min) about 1,680 against 3,000 seen; k/d about 0.83.
+- The battle was saved and left 118 min into the Marye's Heights phase; it was scored "draw", 1 point, with the
+  rule applied to the false losses.
+- 19 cavalry brigades stayed mounted in 100 % of the states (canDismount true): 5,566 of the 9,134 men of phase 1.
+  W.Lee 1st, out of ammunition from 58 min, was ordered 8 times to the wagon: 7 times the move became a 25 s
+  fallback (needs_rest), which pushed it 2.7 km south, away from the wagon. No cavalry regiment gained ammunition.
+
+- CAVALRY ON FOOT (new cavalry_foot.py, modes full and llm_plus): mounted cavalry losing men to enemy foot within
+  that enemy's range dismounts at once on cover ground (Forest, DenseForest, Fortifications, Wheatfield); in the
+  open, shaken, short of ammunition or near mounted enemy cavalry it rides back instead. On foot, when morale (0.45),
+  ammunition (0.12), losses (8 % in 60 s), enemy foot within 200 or melee force it out: a 20 s fallback on foot,
+  then "mount", then a ride to a wagon (ammunition under half) or 600 straight back, then 2 minutes without a new
+  dismount. Quiet for 2 minutes: it remounts. A long move given on foot waits for the remount; a fallback given
+  on foot is cut to 20 s and followed by the remount and the ride. Other orders for a brigade in the routine are
+  dropped (a charge once back in the saddle wins). Charging, raiding and assault-group cavalry is left alone.
+  Commander.cavalry_foot_pass runs last (llm_plus: after the WIP18 tail; full: after discipline). CAVALRY ON FOOT
+  line in the prompt; counters "cavalry_foot: ..." in the stats. Replay of phase 1: 24 dismounts (all in woods),
+  17 fallbacks on foot then remount and ride, 6 quiet remounts, 8 rides without dismounting, no refusal (mount
+  state simulated, see tools/cavalry_foot_replay.py).
+- REST MOVES (prompting.rest_move): a move of a unit that needs rest or has under 0.15 ammunition, into a wagon's
+  supply range or ending 150+ farther from the nearest enemy, stays a move (was a 25 s fallback, or a range_attack
+  within fire range). Fredericksburg's model answers: cavalry moves kept 16 -> 23 of 39, "orders replaced by
+  fallback" 9 -> 2.
+- REPORT OF CHAINED BATTLES (report.py): own units alive at a phase end that leave the state, or 5+ units (and 30 %
+  of those present) leaving at once, or units leaving in the first three states, are "withdrawn", not lost (a
+  brigade seen routing or broken before it left is still lost). phase_losses and own_units_withdrawn in the
+  report, "Losses by phase" in its text. Fredericksburg replay: 11,048 lost (was 50,819), k/d 0.83.
+- A chained battle left more than mission.phase_left_after_s (180) after a phase end is "interrupted" (0 points),
+  not scored with the earlier phase result.
+- fix_scoreboard.py --interrupted "ENDED[=battle log]": corrects such an entry (and its losses from the log).
+  Fredericksburg: draw 1 point -> interrupted 0, own losses 50,819 -> 11,048, k/d 0.18 -> 0.83.
+- Doctrine: game_rules.md (CAVALRY: ON FOOT UNDER FIRE, out of ammunition), strategy.md (carbine cavalry holds on
+  foot; CHAINED BATTLES; Fredericksburg lesson). Previous versions in server/old/*.2026-11-17.md.
+- Tests: 179 pass (155 + 17 in tests/test_cavalry_foot.py + 7 in Wip19Fredericksburg, test_smoke.py).
+
+To check in game: "[UgcwAi] Mount N -> dismount" then "dismounted" within one or two states; a fallback accepted
+on foot; "Cavalry reflex (on foot / remount)" lines in the server console.
+
+### WIP18 (2026-11-17, after Perryville and Iuka in llm_plus, two defeats)
+Server and texts only: the WIP17 DLL is enough.
+
+Measured on the battles (log of 2026-11-17 13:00):
+- Perryville (k/d 0.64): the player wins by holding the crossroads. From 63 min the prompt said DEFEND (force
+  ratio 0.75), STALEMATE said attack, the charge count said TOO FEW: the model held the woods to the end. 7,800 fresh
+  men waited 700-900 north of the crossroads; east of it, beyond a river fordable everywhere, nobody. The assault
+  column's west gather line, chosen at 0 min, lay 400-600 from the player's brigades in the woods.
+- Iuka (k/d 0.13): the three brigades started in the three works; the first order marched them out (no IN WORK
+  note, no FORTIFICATIONS block when every work was held, posture ATTACK with no enemy seen). Back in, they were
+  pulled out by the server's fallbacks: 10-15 minutes in a work per brigade. Both batteries broke in about three
+  minutes at 480 from enemy foot with friendly infantry 40-300 away. Four cavalry regiments in reserve all battle.
+
+- FIELD WORKS: "IN WORK" in the unit notes; the FORTIFICATIONS block lists held works too ("it stays there");
+  needs_rest and the rallies leave a brigade in a work where it is (it is not replaced by a fallback, and
+  "fortify" is never replaced either); llm_plus: a move or fallback of the model for a brigade in a work within
+  1,200 of a held objective is dropped unless its morale is under 0.2 or enemy men within 400 outnumber it 3 to 1
+  (works.hold_works_guard). Doctrine in strategy.md (FIELD WORKS).
+- POSTURES: no enemy seen and every objective held -> "HOLD" (was ATTACK). The player wins by holding an objective
+  you do not hold (battleGoals, CaptureObjectivePoint in the Victory entry; goals.must_take) -> "ATTACK OR LOSE",
+  whatever the force ratio; the charge verdict then turns a TOO FEW short by less than 25 % into PREPARE
+  (prompting.zone_verdict, shared with the assault column). Doctrine in strategy.md (ATTACK OR LOSE). The hidden
+  mission timer is still not given to the model.
+- OPEN FLANK block (works.open_flank_points): points 900 from the objective, on its flank or rear (70 degrees and
+  more from the side facing your army), passable (shallow water included), no enemy within 700, with a fresh
+  brigade whose straight march keeps 400 from the enemy; one per side. On Perryville at 25 min: 5,377-5,408,
+  2,309-2,542, the player's right flank, Donelson 1,553-1,748 away.
+- ASSAULT COLUMN: a group's gather line steps back along its approach (100 at a time, up to 600) until no visible
+  enemy is within 700 of its spots; the advance starts from the farthest line, every group together. Perryville:
+  the west group would have gathered 600 farther back.
+- BATTERIES UNDER SMALL-ARMS FIRE (battery.fire_retreat_orders, llm_plus): enemy foot within 550 and a loss of 3 %
+  of the battery's strength within 75 s or morale under 0.75, or enemy foot within 500 with no friendly brigade
+  between them: the battery moves 300 back (away from that enemy, leaning towards the friendly infantry), whatever
+  its order, at most once per 2 minutes. Iuka replay: Wade at 28.7 min (broke at 31.6), Clark at 38.3 (broke at 43).
+- CAVALRY RAIDS: RAID TARGETS in the CAVALRY block (enemy batteries, wagons, generals with no steady infantry within
+  250 and no stronger mounted cavalry within 500); when the straight ride passes within 300 of his infantry, a
+  turning point 500-1,100 beside the target is looked for ("ride round to x,z first"). llm_plus: fresh cavalry the
+  model leaves without an order rides round, then charges (one charge per regiment every 10 minutes).
+- llm_plus note updated (the new exceptions); game_rules.md UNDER SMALL-ARMS FIRE; strategy.md RAIDS.
+- Tests: 155 (7 new).
+
 ## 0.1.4-beta (2026-11-15)
 
 Seventeen work-in-progress builds (WIP1 to WIP17), each made after a recorded battle: Shiloh, Gaines' Mill, Cold

@@ -1,0 +1,24 @@
+UGCW BATTLE AI v0.1.5-beta - START HERE
+=======================================
+
+EASY WAY: run UGCW-Battle-AI-v0.1.5-beta-Setup.exe, or double-click INSTALL.bat in this folder (see
+HOW_TO_INSTALL.txt). It installs Python if needed, backs up the game DLL, installs the mod and asks for the model
+and the options. The steps below are the same install done by hand.
+
+1. Back up "<game folder>\<game name>_Data\Managed\Assembly-CSharp.dll" (for example as Assembly-CSharp.dll.original).
+2. Copy game-dll\Assembly-CSharp.dll of this package over it. (Building it yourself instead: see PLUGIN_INSTALL.txt.)
+3. Copy the "server" folder anywhere (for example C:\ugcw-ai), check config.json ("backend"; "dry_run" is false: the
+   model commands the army; true only logs its orders and lets the game's own AI fight; "llm_plus" is true: the
+   model commands with light help from the server, false gives the full staff work, "llm_only": true the model
+   alone), then run:   python planner_server.py   (the window prints "Mode: ..." when the game connects)
+4. Start the game and load a battle: the server window prints "Game connected" and "Terrain received".
+
+5. Change how the AI fights: edit server\strategy.md (doctrine: concentration, encirclement, exploitation, defence
+   in depth...) and server\game_rules.md (the rules of the game and what the server enforces). Plain text, re-read at
+   every planning turn: no restart needed. The versions shipped before are kept in server\old\.
+
+Everything else (choosing a model, settings, logs, reports): readme.txt and CONFIGURATION.md.
+Upgrading from 0.1.4-beta (or 0.1.3-beta): replace the DLL and ALL the files of the server folder together (keep your config.json and
+add the new settings listed in CHANGELOG.md, or start again from the new config.json). If you edited strategy.md or
+game_rules.md, compare your copy with the new one before replacing it: they were rewritten in 0.1.4 WIP11 and again in 0.1.5
+(previous texts in server\old\).

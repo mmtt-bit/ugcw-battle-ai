@@ -23,7 +23,13 @@ What it does:
     move to "merged_phases" and their report files get "merged_into" (originals copied into
     reports/backup-<date>/). A map open for less than a minute with no losses (a "no_contest" loading artefact)
     moves to "excluded". --no-merge-phases leaves both alone;
+  - WIP19, --interrupted "ENDED" (or "ENDED=logs/battle-....jsonl"): a battle scored with the result of an
+    earlier phase although it was left in the middle of the next one (Fredericksburg 2026-11-21: "draw", 1 point,
+    after 118 min of the Marye's Heights phase) becomes "interrupted" (0 points). With a battle log, its losses
+    are counted again with the WIP19 report (units taken off the map at a phase end are not lost);
   - copies scoreboard.json to logs/scoreboard.backup-<date>.json first. Nothing is deleted.
+
+    python fix_scoreboard.py --interrupted "2026-11-21 11:37:32=logs/battle-20261121-100603.jsonl" --apply
 """
 import datetime
 import argparse
@@ -169,6 +175,54 @@ def fix(sb, game_ai, remove_victories=False, keep_unknown=False):
     return new, to_dry, removed, to_defeat
 
 
+def recount_log(path):
+    """(own men lost, enemy men lost seen) of a battle log, counted by the WIP19 report."""
+    from report import BattleReport
+    r, phase = BattleReport(), 0
+    with open(path, "r", encoding="utf-8") as fh:
+        for line in fh:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if d.get("kind") == "state":
+                r.update(d["payload"])
+            elif d.get("kind") == "event" and (d.get("payload") or {}).get("type") == "phase_end":
+                phase += 1
+                r.mark_phase_end(phase)
+    return round(r.own_loss), round(r.foe_loss)
+
+
+def mark_interrupted(sb, wanted):
+    """Copy of sb where the battles of `wanted` ({ended: battle log path or None}) are interrupted (0 points),
+    with their losses counted again from the log when one is given; returns (new, [(old, new) entries])."""
+    new = json.loads(json.dumps(sb))
+    changed, out = [], []
+    for h in new.get("history", []):
+        if h.get("ended") not in wanted:
+            out.append(h)
+            continue
+        old = dict(h)
+        take_out(new, h)
+        h = dict(h, outcome="interrupted", points=0, was=f"{old.get('outcome')} ({old.get('points', 0)} point(s))")
+        if wanted[h["ended"]]:
+            h["own_men_lost"], h["enemy_men_lost_seen"] = recount_log(wanted[h["ended"]])
+            h["kd_men"] = round(h["enemy_men_lost_seen"] / max(h["own_men_lost"], 1), 2)
+        new["battles"] = new.get("battles", 0) + 1
+        new["interrupted"] = new.get("interrupted", 0) + 1
+        new["men_lost"] = new.get("men_lost", 0) + h.get("own_men_lost", 0)
+        new["enemy_men_lost_seen"] = new.get("enemy_men_lost_seen", 0) + h.get("enemy_men_lost_seen", 0)
+        if h.get("model") and h["model"] in (new.get("by_model") or {}):
+            m = _model_line(new, h["model"])
+            m["battles"] += 1
+            m["men_lost"] += h.get("own_men_lost", 0)
+            m["enemy_men_lost_seen"] += h.get("enemy_men_lost_seen", 0)
+        changed.append((old, h))
+        out.append(h)
+    new["history"] = out
+    return new, changed
+
+
 def load_reports():
     """{ended: report dict} for every report file."""
     out = {}
@@ -258,6 +312,9 @@ def main():
     ap.add_argument("--keep-unknown", action="store_true", help="do not turn unknown into defeat")
     ap.add_argument("--no-merge-phases", action="store_true",
                     help="do not merge the phases of chained battles, keep the loading artefacts")
+    ap.add_argument("--interrupted", action="append", default=[], metavar="ENDED[=LOG]",
+                    help='WIP19: "ended" time of a battle left during a later phase, scored with an earlier '
+                         'phase result; with =battle log, its losses are counted again (repeatable)')
     args = ap.parse_args()
 
     with open(SCOREBOARD, "r", encoding="utf-8") as fh:
@@ -289,6 +346,19 @@ def main():
         for h in excluded:
             print(f"Loading artefact moved to 'excluded': {h.get('ended')} {h.get('outcome')} (no losses, "
                   "map open under a minute)")
+    if args.interrupted:
+        wanted = {}
+        for item in args.interrupted:
+            ended, _, log = item.partition("=")
+            wanted[ended.strip()] = log.strip() or None
+        new, changed = mark_interrupted(new, wanted)
+        for old, h in changed:
+            print(f"Interrupted: {h.get('ended')} was {h['was']}; own losses {old.get('own_men_lost')} -> "
+                  f"{h.get('own_men_lost')}, enemy seen {old.get('enemy_men_lost_seen')} -> "
+                  f"{h.get('enemy_men_lost_seen')}, k/d {old.get('kd_men')} -> {h.get('kd_men')}")
+        missing = set(wanted) - {h.get("ended") for _, h in changed}
+        for e in sorted(missing):
+            print(f"    --interrupted {e}: no such battle in the history")
     print(f"After:  {summary(new)}")
     print(f"Battles fought by the game's own AI, moved to dry_runs: {len(to_dry)}")
     for h in to_dry:

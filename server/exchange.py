@@ -18,6 +18,7 @@ enemy brigades stood beyond the ends of the line in 44 states from 90 min on, wi
 import math
 
 from prompting import DEAD_STATUSES, nearest, split_units, unit_status
+from ratio import ratio_text
 
 # Damage taken relative to grass, from the game's cover curve (UnitPreference.coverCurve minus the J&P correction,
 # read from the game log on 2026-11-14). Road, scrub, mud and bridge are not measured: counted as grass.
@@ -268,7 +269,9 @@ def _line_geometry(mine, foes):
     ax = math.atan2(ez - mz, ex - mx)
     fx, fz = math.cos(ax), math.sin(ax)          # towards the enemy
     lx, lz = -fz, fx                             # along the line
-    proj = sorted(((u["x"] - mx) * lx + (u["z"] - mz) * lz, u) for u in inf)
+    # WIP21 fix: two brigades on the same spot (reinforcements stuck at the map edge) made sorted() compare the
+    # unit dicts: TypeError, the whole turn lost (78 of 333 states on Parker's Crossroads 2026-11-22)
+    proj = sorted((((u["x"] - mx) * lx + (u["z"] - mz) * lz, u) for u in inf), key=lambda t: t[0])
     return {"mx": mx, "mz": mz, "fx": fx, "fz": fz, "lx": lx, "lz": lz, "lo": proj[0], "hi": proj[-1],
             "inf": inf, "enemy": enemy}
 
@@ -432,8 +435,9 @@ def force_lines(state, cfg=None):
         a, b = men(s["own"]), men(s["enemy"])
         r = b / a if a > 0 else (99.0 if b > 0 else 0.0)
         ratios.append(r)
-        tag = (f": OUTNUMBERED {r:.1f} to 1" if r >= 1.5 else
-               (f": you lead {a / b:.1f} to 1" if b > 0 and a / b >= 1.5 else ("" if b > 0 else ": no enemy seen")))
+        # WIP21: one ratio format (ratio.py); OUTNUMBERED in capitals from 1.5 to 1 as before
+        tag = (": " + ratio_text(a, b).replace("you are outnumbered", "OUTNUMBERED") if r >= 1.5 else
+               (": " + ratio_text(a, b) if b > 0 and a / b >= 1.5 else ("" if b > 0 else ": no enemy seen")))
         lines.append(f"- {names[i]}: yours {len(s['own'])} units / {a:.0f} men vs {len(s['enemy'])} / {b:.0f}{tag}")
     worst = max(range(3), key=lambda i: ratios[i])
     best = min(range(3), key=lambda i: ratios[i])

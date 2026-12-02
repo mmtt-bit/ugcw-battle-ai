@@ -3,3 +3,6 @@
 *.py text eol=lf
 *.md text
 *.json text
+*.bat text eol=crlf
+*.iss text eol=crlf
+*.yml text eol=lf

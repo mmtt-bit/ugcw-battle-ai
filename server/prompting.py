@@ -23,6 +23,8 @@ DEFAULT_RANGES = {"fire": 400, "charge": 200}
 DEAD_STATUSES = ("routing", "shattered", "captured")
 # Thresholds from game_rules.md, also enforced on the server so a weak model cannot break them.
 FALLBACK_BELOW = 0.5     # pull back below this share of morale or of initial men
+REST_MOVE_AMMO = 0.15    # WIP19: below this ammunition a move away from the enemy or to a wagon is a rest move
+REST_MOVE_GAIN = 150.0   # WIP19: a rest move ends at least this much farther from the nearest enemy
 NO_CHARGE_MORALE = 0.4
 NO_CHARGE_STAMINA = 0.3
 
@@ -71,12 +73,35 @@ def unit_status(u):
     return str(u.get("status") or "")
 
 
+def rest_move(u, x, z, foes, mine):
+    """WIP19 (Fredericksburg 2026-11-21: W.Lee 1st, no ammunition, ordered 8 times to the wagon, got 7 fallbacks of
+    25 s that pushed it 2.7 km away from the wagon). True for a move of a unit that must rest or rearm (needs_rest,
+    or ammunition under REST_MOVE_AMMO) that goes to a friendly wagon's supply range, or ends at least
+    REST_MOVE_GAIN farther from the nearest enemy: such a move is the rest itself and stays a move."""
+    if u["kind"] not in ("Infantry", "Cavalry", "Skirmish"):
+        return False
+    if not (needs_rest(u) or float(u.get("ammo", 1.0)) < REST_MOVE_AMMO):
+        return False
+    for w in mine:
+        if w.get("kind") == "Supply" and unit_status(w) not in DEAD_STATUSES:
+            if math.hypot(x - w["x"], z - w["z"]) <= float(w.get("supplyRange", 450.0)):
+                return True
+    live = [e for e in foes if unit_status(e) not in DEAD_STATUSES]
+    near = nearest(u, live)
+    if not near:
+        return True
+    after = min(math.hypot(x - e["x"], z - e["z"]) for e in live)
+    return after >= near[1] + REST_MOVE_GAIN
+
+
 def needs_rest(u):
     """True when morale or the men left are under half: the unit should fall back and rest."""
     if u["kind"] not in ("Infantry", "Cavalry", "Skirmish"):
         return False
     if unit_status(u) in DEAD_STATUSES + ("fallback", "melee"):
         return False
+    if u.get("fort"):
+        return False        # WIP18 (Iuka 2026-11-17): a brigade in a field work rests where it is, under cover
     return u["morale"] < FALLBACK_BELOW or u["hp"] / max(u["maxHp"], 1.0) < FALLBACK_BELOW
 
 
@@ -215,8 +240,10 @@ READING THE STATE (what the blocks of each turn mean)
 - CHARGE OPPORTUNITIES: your infantry or cavalry with a WEAK enemy in charge range (morale under 0.7, falling
   back, or guns / skirmishers / wagons). Steady infantry in reach is not listed. FRESH = your unit has morale and
   stamina 0.8+. Each line counts the zone of 600 around the target (your men vs the enemy's, the enemy morale
-  there, fresh enemy reserves) and gives a verdict: GO, PREPARE (fire and guns first), TOO FEW, RECONSIDER
-  (fresh enemy reserve near). See CHARGE SPARINGLY.
+  there, fresh enemy reserves; each star counts 10 % more) and gives a verdict: GO, PREPARE (fire and guns first),
+  TOO FEW, RECONSIDER (fresh enemy reserve near), or STRIKE: a fresh brigade within charge range of a shaken or retreating
+  unit with no steady enemy within 250 of it charges at once and comes back (a routing unit it reaches surrenders);
+  in llm_plus the server orders it if you do not. See CHARGE SPARINGLY.
 - RIDE-DOWN OPPORTUNITIES: fresh cavalry and enemy skirmishers or dismounted troops apart from steady infantry.
 - CAVALRY: one line per regiment with its role now: "reserve" (behind the line), "reserve, meet its charge" (enemy
   cavalry near), "flank task" (skirmishers to ride down round a flank), "SCOUT NOW". Not for frontal attacks.
@@ -375,6 +402,46 @@ RESERVE_DISTANCE = 900.0     # ...beyond the zone but within this of the target.
 RESERVE_ENGAGED = 400.0      # ...and no unit of yours within this of it is a fresh reserve
 
 
+# WIP18 (Perryville 2026-11-17): when the player wins by holding an objective you do not hold, waiting loses the
+# battle: the planner sets this each turn, and a TOO FEW short of the needed men by less than MUST_ATTACK_SLACK
+# becomes PREPARE (wear the zone down by fire, then go).
+MUST_ATTACK = False
+MUST_ATTACK_SLACK = 0.25
+
+# WIP20 (Fredericksburg 2026-11-21, second session): 274 charge opportunities listed, 261 TOO FEW, 0 GO. The zone
+# counted raw men within 600 m; the AI's brigades had 1.69 stars on average against 0.40, and in 35 cases a fresh
+# brigade had a shaken enemy brigade (morale under 0.5) in charge range, 18 of them with no steady enemy within
+# 250 m of the target. Two changes:
+# - STAR_WEIGHT: each star counts for this much more in the zone (an assumption, not measured in the game files);
+# - STRIKE: an opportunity charge on a shaken or retreating unit, by a fresh brigade, with no steady enemy close
+#   enough to counter-charge, is not an assault: it is judged locally, not by the zone.
+STAR_WEIGHT = 0.1
+STRIKE_DISTANCE = 500.0      # the charger is at most this far from the target (and within its own charge range):
+                             # the 35 cases above were 400 to 500 away, the game's charge range is 500
+STRIKE_TARGET_MORALE = 0.5   # target under this morale, or falling back / routing
+STRIKE_CLEAR = 250.0         # no steady enemy infantry or cavalry (morale 0.6+) this close to the target
+STRIKE_STEADY = 0.6
+STRIKE_MIN_STRENGTH = 0.5    # the charger keeps at least this share of its men
+# WIP24 (Supply raid 2026-11-23): dismounted cavalry brigades show as "Skirmish" with 500-770 men and breech-loaders.
+# 1st SC - 1st BDE (801 men) was sent by the server at Davis (746 men, morale 0.99) at 37 min and fell from 0.98 to
+# 0.35 morale in five minutes. A steady skirmish-kind target is weak only when it has at most this share of the
+# charger's men (a real screen: 100-250).
+STRIKE_SCREEN_RATIO = 0.5
+
+
+def zone_verdict(own, enemy, morale, reserves):
+    need = BROKEN_ZONE_RATIO if (enemy > 0 and morale < BROKEN_ZONE_MORALE) else CHARGE_ZONE_RATIO
+    if own < need * enemy:
+        if MUST_ATTACK and own >= (1.0 - MUST_ATTACK_SLACK) * need * enemy:
+            return "PREPARE"
+        return "TOO FEW"
+    if reserves:
+        return "RECONSIDER"
+    if enemy > 0 and morale >= CHARGE_ZONE_MORALE:
+        return "PREPARE"
+    return "GO"
+
+
 def charge_zone(target, mine, foes):
     """{"own", "enemy", "morale", "reserves", "verdict"} for a charge on target. Verdict: GO, PREPARE (wear the
     zone down by fire first), TOO FEW (fewer men than the enemy in the zone), RECONSIDER (fresh enemy reserve)."""
@@ -385,22 +452,60 @@ def charge_zone(target, mine, foes):
     zone_e = [e for e in live_foes if d(e, target) <= CHARGE_ZONE]
     if target["kind"] in ("Infantry", "Cavalry") and target not in zone_e:
         zone_e.append(target)
-    own = sum(float(u["hp"]) for u in live_mine if d(u, target) <= CHARGE_ZONE and u["morale"] >= NO_CHARGE_MORALE)
-    enemy = sum(float(e["hp"]) for e in zone_e)
-    morale = (sum(float(e["hp"]) * e["morale"] for e in zone_e) / enemy) if enemy > 0 else 0.0
+    q = lambda u: 1.0 + STAR_WEIGHT * float(u.get("stars", 0) or 0)     # WIP20: quality
+    own = sum(float(u["hp"]) * q(u) for u in live_mine
+              if d(u, target) <= CHARGE_ZONE and u["morale"] >= NO_CHARGE_MORALE)
+    enemy = sum(float(e["hp"]) * q(e) for e in zone_e)
+    raw = sum(float(e["hp"]) for e in zone_e)
+    morale = (sum(float(e["hp"]) * e["morale"] for e in zone_e) / raw) if raw > 0 else 0.0
     reserves = [e for e in live_foes if e is not target and e["morale"] >= RESERVE_FRESH_MORALE
                 and CHARGE_ZONE < d(e, target) <= RESERVE_DISTANCE   # those in the zone are already counted
                 and all(d(e, u) > RESERVE_ENGAGED for u in mine if unit_status(u) not in DEAD_STATUSES)]
-    need = BROKEN_ZONE_RATIO if (enemy > 0 and morale < BROKEN_ZONE_MORALE) else CHARGE_ZONE_RATIO
-    if own < need * enemy:
-        verdict = "TOO FEW"
-    elif reserves:
-        verdict = "RECONSIDER"
-    elif enemy > 0 and morale >= CHARGE_ZONE_MORALE:
-        verdict = "PREPARE"
-    else:
-        verdict = "GO"
+    verdict = zone_verdict(own, enemy, morale, reserves)
     return {"own": own, "enemy": enemy, "morale": morale, "reserves": reserves, "verdict": verdict}
+
+
+def strike_ok(u, target, foes):
+    """WIP20: True when u may charge target as an opportunity strike (see STRIKE_* above)."""
+    if u["kind"] not in MELEE_KINDS or unit_status(u) in DEAD_STATUSES or unit_status(u) in ("fallback", "melee"):
+        return False
+    if u.get("fort") or (u["kind"] == "Cavalry" and u.get("mount") not in (None, "mounted")):
+        return False
+    if u["morale"] < FRESH_MORALE or float(u.get("fatigue", 0)) < FRESH_STAMINA:
+        return False
+    if float(u["hp"]) < STRIKE_MIN_STRENGTH * max(float(u.get("maxHp", u["hp"])), 1.0):
+        return False
+    if unit_status(target) in ("captured", "shattered"):
+        return False
+    weak = (unit_status(target) in ("fallback", "routing") or target["morale"] < STRIKE_TARGET_MORALE
+            or target["kind"] in ("Artillery", "Supply")
+            or (target["kind"] == "Skirmish" and float(target.get("hp", 0)) <= STRIKE_SCREEN_RATIO * float(u["hp"])))
+    reach = min(STRIKE_DISTANCE, float(u.get("chargeRange") or STRIKE_DISTANCE))
+    if not weak or math.hypot(target["x"] - u["x"], target["z"] - u["z"]) > reach:
+        return False
+    for e in foes:
+        if e is target or e.get("id") == target.get("id") or e["kind"] not in ("Infantry", "Cavalry"):
+            continue
+        if unit_status(e) in DEAD_STATUSES or unit_status(e) in ("fallback", "routing"):
+            continue
+        if e["morale"] >= STRIKE_STEADY and math.hypot(e["x"] - target["x"], e["z"] - target["z"]) <= STRIKE_CLEAR:
+            return False
+    return True
+
+
+def strike_pairs(mine, foes):
+    """WIP20: [(unit, target)] opportunity strikes, the weakest target in reach for each fresh unit."""
+    out = []
+    for u in mine:
+        best = None
+        for e in foes:
+            if strike_ok(u, e, foes):
+                key = (e["morale"], math.hypot(e["x"] - u["x"], e["z"] - u["z"]))
+                if best is None or key < best[0]:
+                    best = (key, e)
+        if best:
+            out.append((u, best[1]))
+    return out
 
 
 def charge_opportunities(mine, foes, ranges, limit=12):
@@ -422,6 +527,9 @@ def charge_opportunities(mine, foes, ranges, limit=12):
         dist = math.hypot(weakest["x"] - u["x"], weakest["z"] - u["z"])
         fresh = u["morale"] >= FRESH_MORALE and float(u.get("fatigue", 0)) >= FRESH_STAMINA
         z = charge_zone(weakest, mine, foes)
+        if strike_ok(u, weakest, foes):
+            z = dict(z, verdict=f"STRIKE (no steady enemy within {STRIKE_CLEAR:.0f} of it: charge it now, "
+                                "then come back to your place)")
         res = (f", {len(z['reserves'])} fresh enemy brigade(s) in reserve within {RESERVE_DISTANCE:.0f}"
                if z["reserves"] else "")
         lines.append(f"- #{u['id']} {u['name']}{' FRESH' if fresh else ''} -> #{weakest['id']} {weakest['name']} "
@@ -764,7 +872,10 @@ def artillery_risk_lines(mine, foes, terrain=None):
              "it cannot defend itself in melee):"]
     for b, e, d in risks:
         spot = retreat_spot(b, e, mine, foes, terrain)
-        advice = (f"pull it back to {spot[0]:.0f},{spot[1]:.0f} now (move), or place a steady brigade "
+        # WIP20: find_clear_spot can return None (no clear spot behind it): the turn crashed on it twice in the
+        # Fredericksburg replay of 2026-11-21 (WIP19 too)
+        back = f"pull it back to {spot[0]:.0f},{spot[1]:.0f} now (move)" if spot else "pull it back now (move)"
+        advice = (f"{back}, or place a steady brigade "
                   f"within {COVER_RADIUS} units in front of it" if d > 150 else
                   "too late to limber up: switch it to canister (ammo) and cover it with infantry")
         lines.append(f"- {b['name']} (#{b['id']}) has {e['name']} (#{e['id']}, {e['kind']}) at {d:.0f} and no "
@@ -819,9 +930,13 @@ def build_user_prompt(state, previous_orders, events, terrain=None, ranges=None,
         notes = []
         if unit_status(u):
             notes.append(f"STATUS {unit_status(u).upper()}")
+        if u.get("offmap"):
+            notes.append("ENTERING THE FIELD: the game walks it in, orders to it are dropped")
         if marching and u["id"] in marching:
             dest = marching[u["id"]]
             notes.append(f"MARCHING to {round(dest[0], -1):.0f},{round(dest[1], -1):.0f}")
+        if u.get("fort"):
+            notes.append("IN WORK (holds a field work: stay)")
         if u.get("canScout"):
             notes.append("can detach skirmishers")
         if u["kind"] == "Skirmish" and u.get("owner") is not None:
@@ -1114,7 +1229,10 @@ def _sanitize_combat(raw_orders, state, max_orders, terrain, fire_range, pending
     """Keep only well-formed orders for units we may command. Never trust the model blindly."""
     mine, foes = split_units(state)
     mine_ids = {u["id"] for u in mine
-                if u["kind"] in COMBAT_KINDS and unit_status(u) not in DEAD_STATUSES}
+                if u["kind"] in COMBAT_KINDS and unit_status(u) not in DEAD_STATUSES and not u.get("offmap")}
+    # WIP21 (Parker's Crossroads 2026-11-22): an order to a unit still off the field cancels the game's entry march
+    # and the unit slides along the world bound for good (45th Tenn and 31st Ala, 3,200 men, never entered)
+    offmap_ids = {u["id"] for u in mine if u.get("offmap")}
     by_id = {u["id"]: u for u in mine}
     foe_ids = {u["id"] for u in foes}
     foe_by_id = {u["id"]: u for u in foes}
@@ -1130,6 +1248,9 @@ def _sanitize_combat(raw_orders, state, max_orders, terrain, fire_range, pending
         if not isinstance(o, dict):
             continue
         cmd, uid = o.get("cmd"), _to_int(o.get("id"))
+        if uid in offmap_ids:
+            bump("model orders to units still off the field dropped (the game walks them in)")
+            continue
         if uid not in mine_ids or (uid in seen and cmd not in ("ammo", "limber", "mount")):
             continue
         order = {"cmd": cmd, "id": uid}
@@ -1146,6 +1267,7 @@ def _sanitize_combat(raw_orders, state, max_orders, terrain, fire_range, pending
                 x, z = spot
             order["x"], order["z"] = round(x, 1), round(z, 1)
             me = by_id[uid]
+            resting_move = rest_move(me, order["x"], order["z"], foes, mine)   # WIP19
             if (me["kind"] == "Cavalry" and uid not in scouts(state, DEFAULT_CAVALRY)
                     and exposed_move(me, order["x"], order["z"], state, DEFAULT_CAVALRY)):
                 bump("cavalry moves dropped (in front of the line, near enemy infantry)")
@@ -1167,7 +1289,8 @@ def _sanitize_combat(raw_orders, state, max_orders, terrain, fire_range, pending
                 near = nearest(me, [e for e in foes if unit_status(e) not in DEAD_STATUSES])
                 # the unit's own weapon range (a musket brigade 450 away is not "in fire range" because the
                 # config says 500: its move to close in must stay a move)
-                if near and near[1] <= float(unit_range(me, fire_range) or fire_range) and not sidestep:
+                if (near and near[1] <= float(unit_range(me, fire_range) or fire_range) and not sidestep
+                        and not resting_move):
                     # A moving unit cannot fire: a unit in fire range stands and shoots instead.
                     bump("moves turned into range_attack (unit in fire range)")
                     order = {"cmd": "range_attack", "id": uid, "target": near[0]["id"]}
@@ -1279,7 +1402,8 @@ def _sanitize_combat(raw_orders, state, max_orders, terrain, fire_range, pending
             order["value"] = o["value"]
         else:
             continue
-        if needs_rest(by_id[uid]) and cmd not in ("fallback", "hold", "formation", "gait"):
+        if (needs_rest(by_id[uid]) and cmd not in ("fallback", "hold", "formation", "gait", "fortify")
+                and not (cmd == "move" and resting_move)):
             bump("orders replaced by fallback (morale or men under half)")
             order = {"cmd": "fallback", "id": uid, "duration": 25.0}   # game_rules.md: rest
         clean.append(order)

@@ -1,0 +1,73 @@
+# Builds UGCW-Battle-AI-v<VERSION>-Setup.exe on Windows with Inno Setup.
+#
+# The modded game DLL is never in git: it is taken from the release package zip attached to the GitHub release
+# v<VERSION> (draft or published): ugcw-battle-ai-v<VERSION>.zip, which holds game-dll/Assembly-CSharp.dll.
+# - pull request / manual run: the exe is kept as a workflow artifact (download it from the run page)
+# - release published: the exe is also attached to that release
+name: Build installer
+
+on:
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || github.sha }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Tests
+        run: python -m unittest discover -s tests
+
+      - name: Read VERSION
+        id: v
+        shell: bash
+        run: echo "version=$(tr -d '\r\n' < VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Get the modded DLL from the release package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          mkdir -p release-in
+          gh release download "v$VERSION" -R "$GITHUB_REPOSITORY" -p "ugcw-battle-ai-v$VERSION.zip" -D release-in --clobber
+          python -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); open('release-in/Assembly-CSharp.dll','wb').write(z.read(sys.argv[2]))" \
+            "release-in/ugcw-battle-ai-v$VERSION.zip" "ugcw-battle-ai-v$VERSION/game-dll/Assembly-CSharp.dll"
+
+      - name: Build the release package
+        run: python installer/build_package.py --dll release-in/Assembly-CSharp.dll
+
+      - name: Install Inno Setup if missing
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Build the exe
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.v.outputs.version }}" installer\ugcw-battle-ai.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UGCW-Battle-AI-v${{ steps.v.outputs.version }}-Setup
+          path: dist/*.exe
+
+      - name: Attach the exe to the release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/*.exe --clobber -R "$GITHUB_REPOSITORY"

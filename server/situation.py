@@ -7,6 +7,8 @@ figure is a lower bound.
 """
 import math
 
+from ratio import ratio_of, ratio_text
+
 # Share of the men that counts, per unit kind (artillery gunners are few and do not hold ground).
 WEIGHT = {"Infantry": 1.0, "Cavalry": 1.0, "Skirmish": 0.5}
 DEAD = ("routing", "shattered", "captured")
@@ -42,7 +44,8 @@ def _ratio(a, b):
 
 
 def _fmt_ratio(r):
-    return "no enemy seen" if math.isinf(r) else f"{r:.2f}"
+    # WIP21: one format for every ratio of the prompt (ratio.py)
+    return ratio_of(r)
 
 
 def owner(obj, ai_side, player_side):
@@ -54,8 +57,20 @@ def owner(obj, ai_side, player_side):
     return "UNHELD"
 
 
-def objective_score(objectives, mine, foes, ai_side, player, cfg):
-    """Who holds more objectives and victory points, and the best enemy objective to retake."""
+POCKET_CFG = None   # WIP20: config.json "pocket" block, set by the planner at every turn
+
+
+def _reach(o, state, mine):
+    """WIP20: (ok, nearest, minutes left) from pocket.reachable; always ok without a state."""
+    if state is None:
+        return True, None, None
+    from pocket import reachable     # local import: pocket imports prompting and supply
+    return reachable(o, state, POCKET_CFG, units=mine)
+
+
+def objective_score(objectives, mine, foes, ai_side, player, cfg, state=None):
+    """Who holds more objectives and victory points, and the best enemy objective to retake.
+    WIP20: with the state, only an objective a fit brigade can reach in the time left is a retake target."""
     if not objectives:
         return [], None
     radius = float(cfg["local_radius"])
@@ -76,6 +91,8 @@ def objective_score(objectives, mine, foes, ai_side, player, cfg):
     if verdict != "WINNING":
         best = None
         for o in enemy + free:
+            if not _reach(o, state, mine)[0]:
+                continue
             lm = strength([u for u in mine if math.hypot(u["x"] - o["x"], u["z"] - o["z"]) <= radius * 2])
             lf = strength([u for u in foes if math.hypot(u["x"] - o["x"], u["z"] - o["z"]) <= radius])
             key = (_ratio(lm, lf) if lm > 0 else 0.0, o.get("victoryPoints") or 0)
@@ -132,19 +149,39 @@ def situation_lines(state, objectives, stale=False, cfg=None, posture_override=N
     else:
         posture = ("BALANCED: strengths are close. Secure unheld objectives you can reach first, "
                    "keep the line and look for a weak enemy unit or flank to win local superiority.")
+    # WIP18 (Iuka 2026-11-17): no enemy seen yet is not "you outnumber the enemy": the defender pulled its
+    # brigades out of their works at minute 0 to "advance"
+    held_all = bool(objectives) and all(o.get("side") == ai_side for o in objectives)
+    if foes_s <= 0 and held_all:
+        posture = ("HOLD: no enemy seen yet and you hold every objective. Stay in your positions and field works, "
+                   "scout with cavalry and skirmishers, and let the enemy show his strength and direction first.")
+    # WIP18 (Perryville 2026-11-17): the player wins by holding an objective you do not hold: outnumbered or not,
+    # waiting in cover loses the battle (the model defended the woods for 55 minutes and lost)
+    from goals import must_take
+    lost_if_idle = must_take(state.get("battleGoals"), objectives, ai_side)
+    # WIP20 (Fredericksburg 2026-11-21): Telegraph Road, 6 to 7 km from the army 40 minutes before the end, is no
+    # reason to ATTACK OR LOSE (four cavalry regiments rode for it, two were shattered on the way)
+    out_of_reach = [o for o in lost_if_idle if not _reach(o, state, mine)[0]]
+    lost_if_idle = [o for o in lost_if_idle if o not in out_of_reach]
+    if lost_if_idle and foes_s > 0:
+        names = ", ".join(str(o.get("name")) for o in lost_if_idle)
+        posture = (f"ATTACK OR LOSE: the player wins by holding {names}, which you do not hold. Defending cannot "
+                   "save the battle whatever the odds: wear the defenders down with guns and fire, turn an open "
+                   "flank, then attack with several fresh brigades together. Keep losses low on the rest of the "
+                   "line, not by waiting.")
     if posture_override:
         posture = posture_override
-    score_lines, retake = objective_score(objectives, mine, foes, ai_side, player, cfg)
+    score_lines, retake = objective_score(objectives, mine, foes, ai_side, player, cfg, state)
     target_names = {str(o.get("name")) for o in plan_targets or []}
     if target_names and score_lines:
         # the plan already names the objectives to take: no second, possibly different, "retake target"
         score_lines = [score_lines[0].split(" RETAKE TARGET:")[0]]
-    if retake and ratio <= cfg["defend_ratio"] and not posture_override:
+    if retake and ratio <= cfg["defend_ratio"] and not posture_override and not lost_if_idle:
         posture += (" BUT you are losing the objective count: defending alone cannot win. "
                     "Also retake the target below with the units you can spare.")
     # with a strategic plan the posture is its AMBITION (written once, in STRATEGIC PLAN)
     lines = score_lines + [f"FORCE BALANCE: your strength {mine_s:.0f} vs visible enemy {foes_s:.0f} "
-                           f"(ratio {_fmt_ratio(ratio)}; unseen enemy units are not counted)."
+                           f"({_fmt_ratio(ratio)}; unseen enemy units are not counted)."
                            + ("" if posture_override else f" Posture: {posture}")]
     if not objectives:
         return lines
@@ -156,11 +193,14 @@ def situation_lines(state, objectives, stale=False, cfg=None, posture_override=N
     lines.append("OBJECTIVES (name | x,z | owner | VP | your nearest unit | strength within "
                  + f"{radius:.0f}" + ": yours vs enemy | advice)"
                  + (" - owners are as at the start of the battle:" if stale else ":"))
+    from supply import known_enemies   # WIP20: enemies out of sight count where they were last seen
+    remembered = [e for e in known_enemies(foes) if e not in foes]
     for o in objectives:
         ox, oz = o["x"], o["z"]
         near_m = [u for u in mine if math.hypot(u["x"] - ox, u["z"] - oz) <= radius]
         near_f = [u for u in foes if math.hypot(u["x"] - ox, u["z"] - oz) <= radius]
-        lm, lf = strength(near_m), strength(near_f)
+        near_r = [e for e in remembered if math.hypot(e["x"] - ox, e["z"] - oz) <= radius]
+        lm, lf = strength(near_m), strength(near_f + near_r)
         lr = _ratio(lm, lf)
         who = owner(o, ai_side, player)
         dists = [math.hypot(u["x"] - ox, u["z"] - oz) for u in mine if u["kind"] != "General"]
@@ -176,6 +216,12 @@ def situation_lines(state, objectives, stale=False, cfg=None, posture_override=N
                 remote = centre is not None and math.hypot(centre[0] - ox, centre[1] - oz) > 1.5 * radius
                 covered = any(u["kind"] == "Infantry" for u in near_m)
                 advice = garrison_advice(ratio, mode, str(o.get("name")) in needed or not needed, remote, covered)
+        elif not _reach(o, state, mine)[0]:
+            ok, near, left = _reach(o, state, mine)
+            advice = ("OUT OF REACH: " + (f"nearest fit brigade {near:.0f} away" if near is not None else
+                                           "no fit brigade")
+                      + (f", {left:.0f} min left" if left is not None else "")
+                      + ": do not march across the map for it; hold what you hold and keep losses low")
         else:
             cap = (capture or {}).get(str(o.get("name")))
             if cap and cap[0] == "in":
@@ -195,8 +241,9 @@ def situation_lines(state, objectives, stale=False, cfg=None, posture_override=N
                           else "SECURE only if safe: you are outnumbered overall")
             else:
                 advice = "CONTEST: bring more units before attacking"
+        seen_there = f" (incl. {len(near_r)} enemy unit(s) last seen there)" if near_r else ""
         lines.append(f"- {o.get('name', '?')} | {ox:.0f},{oz:.0f} | {who} | {o.get('victoryPoints', 0)} VP | "
-                     f"{nearest} | {lm:.0f} vs {lf:.0f} | {advice}")
+                     f"{nearest} | {lm:.0f} vs {lf:.0f}{seen_there} | {advice}")
     return lines
 
 
@@ -216,7 +263,7 @@ def stalemate_lines(state, objectives, since, cfg=None):
     if not mine:
         return []
     ai_side = mine[0]["side"]
-    score, retake = objective_score(objectives, mine, foes, ai_side, player, cfg)
+    score, retake = objective_score(objectives, mine, foes, ai_side, player, cfg, state)
     if retake is None or not score or "WINNING" in score[0]:
         return []
     ox, oz = retake["x"], retake["z"]
@@ -235,4 +282,45 @@ def stalemate_lines(state, objectives, since, cfg=None):
             f"{u['name']} (#{u['id']}, {u['hp']:.0f} men, morale {u['morale']:.2f})" for u in fresh[:4]))
     if guns:
         lines.append("  Batteries to support it: " + ", ".join(f"{u['name']} (#{u['id']})" for u in guns[:3]))
+    return lines
+
+
+def strength_q(units, star_weight=0.1):
+    """WIP20: strength() with each star counting star_weight more (an assumption, see prompting.STAR_WEIGHT)."""
+    return sum(strength([u]) * (1.0 + star_weight * float(u.get("stars", 0) or 0)) for u in units)
+
+
+def local_advantage_lines(state, objectives, cfg=None):
+    """WIP20 (Fredericksburg 2026-11-21, second session): outnumbered overall (0.44 to 0.63), the model answered
+    "outnumbered, so I hold" at every turn, also at Prospect Hill where it had 22 to 25 brigades (19,000 to 22,000
+    men, 1.4 stars) against about 16,000 (0.4 star). The posture stays global; this line names the sectors where
+    the AI is locally stronger, quality counted, so it can take the initiative there."""
+    cfg = {**DEFAULT_POSTURE, **(cfg or {})}
+    if not cfg["enabled"] or not objectives:
+        return []
+    from supply import known_enemies
+    player = state["playerSide"]
+    mine = [u for u in state["units"] if u["side"] != player]
+    foes = [u for u in state["units"] if u["side"] == player]
+    ratio = _ratio(strength(mine), strength(foes))
+    if ratio > cfg["defend_ratio"]:
+        return []        # not outnumbered overall: the posture already allows attacks
+    radius = float(cfg.get("sector_radius", 1500.0))
+    need = float(cfg.get("sector_ratio", 1.3))
+    sw = float(cfg.get("star_weight", 0.1))
+    enemies = known_enemies(foes)
+    lines = []
+    for o in objectives:
+        lm = [u for u in mine if math.hypot(u["x"] - o["x"], u["z"] - o["z"]) <= radius]
+        lf = [e for e in enemies if math.hypot(e["x"] - o["x"], e["z"] - o["z"]) <= radius]
+        a, b = strength_q(lm, sw), strength_q(lf, sw)
+        if b <= 0 or a / b < need:
+            continue
+        stars = lambda us: (sum(float(u.get("stars", 0) or 0) for u in us if u["kind"] == "Infantry")
+                            / max(1, sum(1 for u in us if u["kind"] == "Infantry")))
+        lines.append(f"LOCAL ADVANTAGE near {o.get('name')}: {ratio_text(a, b)} within {radius:.0f}, quality counted "
+                     f"(your infantry {stars(lm):.1f} stars, his {stars(lf):.1f}). Outnumbered overall, you are the "
+                     "stronger here: take the initiative in this sector with fresh brigades (shaken or isolated "
+                     "enemy units first, see STRIKE), keep the works held, and come back to cover before his "
+                     "reserves arrive.")
     return lines

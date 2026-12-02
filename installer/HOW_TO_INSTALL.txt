@@ -1,0 +1,47 @@
+UGCW BATTLE AI @VERSION@ - HOW TO INSTALL
+=========================================
+An LLM commands the AI army in Ultimate General: Civil War (Windows, Steam or GOG).
+
+BEFORE YOU START
+  - Close the game.
+  - Choose your model:
+      * Claude: you need a Claude Pro or Max subscription (the setup can install Claude Code for you).
+      * Ollama: free and local, needs a recent graphics card (the setup can install Ollama for you).
+      * Or any OpenAI-compatible server (LM Studio, vLLM, hosted API).
+  - If Windows blocks the files: right-click the downloaded zip > Properties > tick "Unblock" > OK,
+    BEFORE extracting it.
+
+INSTALL (about 5 minutes)
+  1. EITHER run UGCW-Battle-AI-v@VERSION@-Setup.exe (it unpacks the files and starts step 3 for you),
+     OR extract the whole zip (right-click > Extract All...) and double-click INSTALL.bat in it.
+     Do not run anything from inside the zip.
+  2. If Windows shows "Windows protected your PC" (the files are not signed): click "More info" > "Run anyway".
+  3. Answer the questions. Press Enter to keep the suggested answer shown in [brackets].
+     The setup:
+       - installs Python 3.10 if needed (from python.org, for your user only),
+       - finds the game and backs up its original Assembly-CSharp.dll (as Assembly-CSharp.dll.original),
+       - installs the modded DLL and the AI's planner server (default folder C:\ugcw-ai),
+       - asks which model to use and the main options (LLM plus / full staff / LLM only, watch only,
+         general's temperament),
+       - creates shortcuts.
+
+PLAY
+  1. Double-click "UGCW AI server" on your desktop (or "Start UGCW AI server.bat" in C:\ugcw-ai).
+     Keep that window open.
+  2. Start the game and load a battle: the server window prints "Game connected".
+  3. Keys in battle: F6 shows the AI's reasoning, F8 pauses the AI, F9 hands the AI's units over
+     from the game's own AI.
+
+LATER (shortcuts in the install folder)
+  - Change model or options.bat                     another model, mode, temperament...
+  - Reinstall mod DLL (after a Steam update).bat    Steam updates and "Verify integrity" remove the mod
+  - Restore original game DLL (mod off).bat         back to the normal game
+  - Show last battle log.bat                        what the AI saw and ordered
+
+Nothing is ever deleted by the setup: files it replaces are copied first into
+<install folder>\backup-<date>\. Your logs, reports and scoreboard are kept on upgrade.
+
+Full documentation: START_HERE.txt, readme.txt and CONFIGURATION.md next to this file.
+Help and bug reports: J&P Discord, https://discord.gg/NmHUGvq (attach the server window's text,
+install-log.txt and the logs and reports folders of the install folder).
+The mod is unofficial and not affiliated with the developers of the game.

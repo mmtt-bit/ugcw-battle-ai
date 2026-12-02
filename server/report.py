@@ -63,6 +63,10 @@ def player_rule_outcome(obj, own_loss, foe_loss, rule):
     return "victory", "the player's winning conditions are not met; " + text
 
 
+MASS_WITHDRAWAL_MIN = 5       # WIP19: this many own units leaving the state at once...
+MASS_WITHDRAWAL_SHARE = 0.3   # ...and this share of those present: the game took them off the map
+
+
 class BattleReport:
     def __init__(self, ai_side=None, player_side=None, objectives=None):
         self.ai_side = ai_side
@@ -85,6 +89,14 @@ class BattleReport:
         self.timeline = []         # (battle time, own men lost, enemy men lost seen) every 10 min
         self.series = []           # (battle time, own men lost, enemy men lost seen) at every state
         self._next_sample = 600.0
+        # WIP19 (Fredericksburg 2026-11-21): at the end of a phase of a chained battle the game takes the units of
+        # that phase off the map (Jackson's corps, 51 units, 40,765 men, left Prospect Hill for Marye's Heights).
+        # They were counted "gone" with all their men lost: 50,819 lost instead of about 10,760. Units alive at the
+        # end of a phase that leave the state afterwards are WITHDRAWN: their men are not lost.
+        self.present = set()       # own unit ids in the last state
+        self.phase_marks = []      # [{"phase", "time", "own_lost", "enemy_lost_seen"}] at each phase end
+        self.alive_at_phase = set()
+        self.withdrawn = set()
 
     # ----- live updates ---------------------------------------------------------------------
     def update(self, state):
@@ -125,6 +137,7 @@ class BattleReport:
                                                    "lost": 0.0, "min_morale": 1.0, "status": "",
                                                    "written_off": 0.0})
             info["status"] = _status(u)
+            self.withdrawn.discard(uid)      # WIP19: back on the field (a unit of the first map in a later phase)
             if _status(u) == "captured":
                 self._write_off(uid)         # prisoners: its men are lost while it stays captured
                 continue
@@ -145,7 +158,24 @@ class BattleReport:
             info["min_morale"] = min(info["min_morale"], float(u.get("morale", 1.0)))
             if _status(u) in BROKEN:
                 self.lost_ids.add(uid)
+        # WIP19: units that leave the state together are taken off the map by the game (the end of a phase, or
+        # the first map of a chained battle closing: Barksdale and 4 screens at 0 min on Fredericksburg), not lost:
+        # many at once (mass_withdrawal), right at the start, or alive at a phase end. A brigade seen routing or
+        # broken before it left is lost as before.
+        vanished = [uid for uid, info in self.mine_info.items()
+                    if uid not in present and info["status"] not in ("gone", "withdrawn")
+                    and info["written_off"] <= 0]
+        mass = len(vanished) >= max(MASS_WITHDRAWAL_MIN, MASS_WITHDRAWAL_SHARE * max(len(self.present), 1))
+        for uid in vanished:
+            info = self.mine_info[uid]
+            if info["status"] in BROKEN or info["status"] in ("routing", "captured"):
+                continue
+            if uid in self.alive_at_phase or mass or self.states <= 3:
+                info["status"] = "withdrawn"
+                self.withdrawn.add(uid)
         for uid, info in self.mine_info.items():
+            if info["status"] == "withdrawn":
+                continue
             if uid not in present and info["written_off"] <= 0 and info["status"] != "gone":
                 if info["kind"] == "Skirmish" and info["status"] not in ("captured",) + tuple(BROKEN):
                     # 0.1.4 WIP9: a skirmish screen that leaves the state has gone back into its brigade (its men
@@ -156,6 +186,7 @@ class BattleReport:
                 self._write_off(uid)
                 info["status"] = "gone"
 
+        self.present = present
         seen = set()
         for u in foes:
             uid, hp = u["id"], float(u["hp"])
@@ -192,6 +223,35 @@ class BattleReport:
         if t - (self.first_time or 0.0) >= self._next_sample:
             self.timeline.append((t - (self.first_time or 0.0), self.own_loss, self.foe_loss))
             self._next_sample += 600.0
+
+    def mark_phase_end(self, phase):
+        """WIP19: a phase of a chained battle ended ("Mission finished" with the battle going on). Records the
+        losses so far, and the own units alive now: if they leave the state later, the game moved them off the
+        map with the end of their phase (withdrawn, not lost)."""
+        self.phase_marks.append({"phase": int(phase), "time": round(self.last_time - (self.first_time or 0.0)),
+                                 "own_lost": round(self.own_loss), "enemy_lost_seen": round(self.foe_loss)})
+        self.alive_at_phase |= {uid for uid in self.present
+                                if self.mine_info.get(uid, {}).get("status") not in ("captured", "gone")
+                                and self.mine_info.get(uid, {}).get("written_off", 0) <= 0}
+
+    def played_since_phase(self):
+        """Seconds of play since the last phase end (0 without one)."""
+        if not self.phase_marks:
+            return 0.0
+        return max(0.0, self.last_time - (self.first_time or 0.0) - self.phase_marks[-1]["time"])
+
+    def phase_losses(self):
+        """[{"phase", "own_lost", "enemy_lost_seen", "minutes"}] for each phase, the last one up to now."""
+        out, prev = [], {"time": 0, "own_lost": 0, "enemy_lost_seen": 0}
+        marks = self.phase_marks + [{"phase": len(self.phase_marks) + 1,
+                                     "time": round(self.last_time - (self.first_time or 0.0)),
+                                     "own_lost": round(self.own_loss), "enemy_lost_seen": round(self.foe_loss)}]
+        for m in marks:
+            out.append({"phase": m["phase"], "minutes": round((m["time"] - prev["time"]) / 60.0),
+                        "own_lost": m["own_lost"] - prev["own_lost"],
+                        "enemy_lost_seen": m["enemy_lost_seen"] - prev["enemy_lost_seen"]})
+            prev = m
+        return out
 
     def _write_off(self, uid):
         """An own unit captured or gone from the state: the men it had are counted lost (once)."""
@@ -348,6 +408,8 @@ class BattleReport:
             "enemy_units": sorted(
                 ({"name": i["name"], "kind": i["kind"], "men_lost_seen": round(i["lost"])}
                  for i in self.foe_info.values()), key=lambda b: -b["men_lost_seen"])[:8],
+            **({"phase_losses": self.phase_losses(), "own_units_withdrawn": len(self.withdrawn)}
+               if self.phase_marks else {}),
         }
 
 
@@ -371,6 +433,11 @@ def format_report(r):
         f"enemy {r['enemy_units_broken_seen']} (ratio {r['kd_units']:.2f}; skirmish screens apart: AI "
         f"{r.get('own_skirmishers_lost', 0)}, enemy {r.get('enemy_skirmishers_broken_seen', 0)})",
         f"Verdict: {r['verdict']}",
+        *(["Losses by phase: " + "; ".join(
+            f"phase {p['phase']} ({p['minutes']} min): AI {p['own_lost']}, enemy at least {p['enemy_lost_seen']}"
+            for p in r["phase_losses"])
+           + f" ({r.get('own_units_withdrawn', 0)} AI units withdrawn by the game at a phase end, not lost)"]
+          if r.get("phase_losses") else []),
         "",
         "AI brigades (most losses first):",
     ]
