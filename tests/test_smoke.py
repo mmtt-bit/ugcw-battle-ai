@@ -1321,7 +1321,8 @@ class Wip4Rules(unittest.TestCase):
 
     def test_the_server_latches_the_abandon_and_ignores_new_assaults(self):
         cmd = planner_server.Commander(dict(planner_server.load_config(os.path.join(SERVER, "config.json")),
-                                            llm_plus=False))       # the plan exists in the full system only
+                                            llm_plus=False,        # the plan exists in the full system only
+                                            backend="placeholder"))  # no model needed (no Claude Code on CI)
         cmd.goals = SHILOH_GOALS
         early = self.outnumbered(600.0)
         with redirect_stdout(io.StringIO()):
@@ -1687,7 +1688,8 @@ class Wip9Rules(unittest.TestCase):
         self.assertAlmostEqual(strength(units), strength(units[:1]))
 
     def test_a_terrain_update_keeps_the_battle(self):
-        cmd = planner_server.Commander(planner_server.load_config(os.path.join(SERVER, "config.json")))
+        cmd = planner_server.Commander(dict(planner_server.load_config(os.path.join(SERVER, "config.json")),
+                                            backend="placeholder"))  # no model needed (no Claude Code on CI)
         n = 60
         msg = {"type": "terrain", "minX": 0, "minZ": 0, "maxX": 6000, "maxZ": 6000, "step": 100,
                "terrain": ["." * n] * n, "heights": ["1" * n] * n, "legend": {".": "Grass"}, "objectives": [OBJECTIVE]}
