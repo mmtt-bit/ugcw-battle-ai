@@ -369,11 +369,14 @@ def game_running(dll):
     if not exe:
         return False
     try:
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq %s" % exe, "/NH"],
-                             capture_output=True, text=True, timeout=15).stdout
-        return exe.lower() in out.lower()
-    except (OSError, subprocess.SubprocessError):
+        # tasklist answers in the console's OEM code page (cp850 on a French Windows, with 0xFF non-breaking
+        # spaces): read bytes and decode leniently, never as UTF-8 (the default of Python 3.15+).
+        raw = subprocess.run(["tasklist", "/FI", "IMAGENAME eq %s" % exe, "/NH"],
+                             capture_output=True, timeout=15).stdout or b""
+    except (OSError, subprocess.SubprocessError) as e:
+        log("tasklist failed: %s" % e)
         return False
+    return exe.lower() in raw.decode(bat_encoding(), errors="replace").lower()
 
 
 # --------------------------------------------------------------------------- game DLL

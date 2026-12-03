@@ -10,6 +10,7 @@ import tempfile
 import unittest
 import zipfile
 from contextlib import redirect_stdout
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
@@ -71,6 +72,19 @@ class DllTest(unittest.TestCase):
     def test_game_folder_is_found_from_any_level(self):
         for folder in (os.path.join(self.tmp, "Game"), os.path.join(self.tmp, "Game", "UGCW_Data"), self.managed):
             self.assertEqual(wiz.find_managed_dll(folder), self.game_dll)
+
+    def test_game_running_reads_tasklist_in_the_oem_code_page(self):
+        # French Windows: "Information : aucune tâche en service ne correspond aux critères spécifiés." in cp850,
+        # with 0xFF (non-breaking space) bytes that are not valid UTF-8.
+        none = "Information\xa0: aucune tâche en service ne correspond aux critères spécifiés.\r\n".encode("cp850")
+        found = "UGCW.exe                     12345 Console                    1   1\xa0234\xa0567 Ko\r\n".encode("cp850")
+        self.assertIn(b"\xff", none)
+        for raw, expected in ((none, False), (found, True), (None, False)):
+            fake = mock.Mock(return_value=mock.Mock(stdout=raw))
+            with mock.patch.object(wiz, "IS_WINDOWS", True), mock.patch.object(wiz, "bat_encoding", return_value="cp850"), \
+                    mock.patch.object(wiz.subprocess, "run", fake):
+                self.assertIs(wiz.game_running(self.game_dll), expected)
+            self.assertNotIn("text", fake.call_args.kwargs)
 
     def test_install_backs_up_once_then_restore(self):
         with redirect_stdout(io.StringIO()):
