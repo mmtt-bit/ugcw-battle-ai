@@ -21,6 +21,7 @@ TOO FEW / RECONSIDER for too long at the charge line: the column then falls back
 import math
 
 from prompting import DEAD_STATUSES, charge_zone, split_units, unit_status
+from ratio import ratio_text
 
 DEFAULT_COLUMN = {
     "enabled": True,
@@ -28,16 +29,29 @@ DEFAULT_COLUMN = {
     "fit_morale": 0.6,          # a brigade is fit for the column with this morale...
     "fit_stamina": 0.5,         # ...and this stamina
     "gather_distance": 1250.0,  # front rank of the gather line, from the objective (out of rifle range)
+    "gather_clear": 700.0,      # WIP18: no visible enemy within this of a group's gather spots...
+    "gather_step_back": 100.0,  # ...else its line steps back along the approach by this...
+    "gather_max_back": 600.0,   # ...up to this much
     "rank_gap": 160.0,          # the charging rank stands this far behind the front rank
     "file_gap": 190.0,          # brigades side by side this far apart
     "screen_count": 1,          # brigades in the front rank per group (2 for groups of 6 or more)
-    "gather_ready": 0.8,        # share of the units within gather_tolerance of their spot to start the advance
+    "gather_ready": 0.75,       # share of the units within gather_tolerance of their spot to start the advance
     "gather_tolerance": 160.0,
-    "gather_timeout_s": 720.0,  # the advance starts after this even if some are late
+    "gather_timeout_s": 600.0,  # the advance starts after this, without the late ones (WIP22: 720 before, and waited)
+    "gather_loss_go": 0.06,     # WIP22: the column lost this share of its men while gathering: it goes at once
     "step": 150.0,              # the column advances by this much per step
     "step_ready": 0.8,          # share of the units within step_tolerance of the current step line to go on
-    "step_tolerance": 120.0,
-    "step_timeout_s": 150.0,    # a step is forced after this
+    "step_tolerance": 150.0,
+    "step_timeout_s": 180.0,    # a step is forced after this, without the stragglers (WIP22: 150 before: 1 unit/s,
+                                # the median infantry speed, so half the column fell behind at every step)
+    "take_guns": False,         # WIP22: the batteries go to the grand battery (grand_battery.py), not to the groups
+    "max_join": 1500.0,         # WIP22: only brigades within this of a gather spot join the column
+    "max_brigades": 16,         # WIP22: at most this many brigades (Stones River: 25-40, too many to move together)
+    "straggler": 700.0,         # WIP22: at a forced step (or the gather timeout) members farther than this from their
+                                # spot leave the column (they become the reserve) instead of being waited for
+    "cancel_back": 300.0,       # WIP22: a cancelled column steps back this much, not to the gather line
+    "charge_floor": 0.75,       # WIP22: at the charge line, TOO FEW for cancel_wait_s: it still charges with this share of
+                                # the defenders' men (doctrine: 1 - 0.5 x aggressiveness)
     "charge_distance": 550.0,   # the front rank's line when the charge is judged (500-600 from the objective)
     "prepare_max_s": 300.0,     # fire at most this long at the charge line before deciding
     "charge_min_morale": 0.5,   # units under this morale or stamina do not charge (they hold)
@@ -131,9 +145,13 @@ class AssaultColumn:
         obj = objective_point(directive.get("objective"), state)
         if obj is None:
             return f"Assault column ignored: objective {directive.get('objective')!r} not found"
-        if self.active and self.active["objective"][0] == obj[0] and \
-                [g["from"] for g in self.active["groups"]] == (directive.get("from") or [g["from"] for g in self.active["groups"]]):
-            return ""                                   # the same column, already running
+        if self.active and self.active["objective"][0] == obj[0]:
+            # WIP22 (Stones River 2026-11-22): a new "from" on the running column restarted it from the gather line
+            # (at 186 and 216 min, both times in the middle of the advance). The running column is kept; cancel it
+            # first to change its approach.
+            if [g["from"] for g in self.active["groups"]] == (directive.get("from") or [g["from"] for g in self.active["groups"]]):
+                return ""                               # the same column, already running
+            return (f"Assault column on {obj[0]} kept ({self.active['phase']}): a new approach needs a cancel first")
         mine, foes = split_units(state)
         o = (obj[1], obj[2])
         froms = directive.get("from") or []
@@ -145,10 +163,19 @@ class AssaultColumn:
             cx = sum(u["x"] for u in inf) / len(inf)
             cz = sum(u["z"] for u in inf) / len(inf)
             froms = [[cx, cz]]
-        cands = sorted((u for u in mine if fit(u, self.cfg)), key=lambda u: _d(_xz(u), o))
+        # WIP22: only brigades within max_join of a gather spot (Stones River: columns of 28-40 brigades with half of
+        # them 2,000-5,000 away; the steps went on by timeout and 1,600-3,100 men of 40,000 reached the charge line)
+        spots0 = []
+        for f in froms:
+            dx, dz = f[0] - o[0], f[1] - o[1]
+            nn = math.hypot(dx, dz) or 1.0
+            spots0.append((o[0] + dx / nn * float(self.cfg["gather_distance"]), o[1] + dz / nn * float(self.cfg["gather_distance"])))
+        cands = sorted((u for u in mine if fit(u, self.cfg)
+                        and min(_d(_xz(u), sp) for sp in spots0) <= float(self.cfg["max_join"])),
+                       key=lambda u: _d(_xz(u), o))
         n = max(1, int(round(len([u for u in mine if u["kind"] == "Infantry"
                                   and unit_status(u) not in DEAD_STATUSES]) * float(self.cfg["share"]))))
-        chosen = cands[:n]
+        chosen = cands[:min(n, int(self.cfg.get("max_brigades", n)))]
         if len(chosen) < 2 * len(froms):
             return f"Assault column ignored: only {len(chosen)} fit brigades for {len(froms)} approach(es)"
         groups = [{"from": f, "inf": [], "skirm": [], "cav": [], "guns": []} for f in froms]
@@ -175,7 +202,7 @@ class AssaultColumn:
                 groups[gi]["skirm"].append(u["id"])
             elif u["kind"] == "Cavalry" and len(groups[gi]["cav"]) < 2:
                 groups[gi]["cav"].append(u["id"])
-            elif u["kind"] == "Artillery" and len(groups[gi]["guns"]) < 2:
+            elif u["kind"] == "Artillery" and len(groups[gi]["guns"]) < 2 and self.cfg.get("take_guns", True):
                 groups[gi]["guns"].append(u["id"])
         now = float(state.get("time", 0.0))
         for g, dd in zip(groups, dirs):
@@ -187,7 +214,8 @@ class AssaultColumn:
             g["front"] = ranked[:screens]
             g["back"] = ranked[screens:]
         self.active = {"objective": obj, "groups": groups, "phase": "gather", "since": now, "line": None,
-                       "start": now, "charged": []}
+                       "start": now, "charged": [],
+                       "men0": sum(float(u["hp"]) for u in mine if u["id"] in taken)}
         return (f"Assault column on {obj[0]}: {len(chosen)} brigades in {len(groups)} group(s), gathering at "
                 f"{self.cfg['gather_distance']:.0f}")
 
@@ -240,9 +268,10 @@ class AssaultColumn:
         return spots
 
     # ---- each state --------------------------------------------------------------------------------------------
-    def orders(self, state, model_orders, terrain=None, stats=None):
+    def orders(self, state, model_orders, terrain=None, stats=None, pending_moves=None):
         """(ids taken over, orders) for this state. Model orders for column members are replaced, except
-        fallback (a broken brigade may always step back)."""
+        fallback (a broken brigade may always step back). WIP22: a member already marching to its spot gets no
+        new move (a re-sent move restarts the game's path finding: 99 moves for one brigade in one phase)."""
         a = self.active
         if not a:
             return set(), []
@@ -271,10 +300,10 @@ class AssaultColumn:
         take = [i for i in members if i not in keep]
         out = []
 
-        def to_spots(dist, allow_fire=False):
+        def to_spots(dist, allow_fire=False, groups=None):
             res = []
             reached = total = 0
-            for g in a["groups"]:
+            for g in (groups or a["groups"]):
                 for i, (x, z, fx, fz) in self._spots(g, dist, live_ids).items():
                     if i in keep:
                         continue
@@ -289,20 +318,92 @@ class AssaultColumn:
                             res.append({"cmd": "range_attack", "id": i, "target": tgt["id"], "auto": True})
                             continue
                     if near > 40:
+                        pm = (pending_moves or {}).get(i)
+                        if pm is not None and math.hypot(float(pm[0]) - x, float(pm[1]) - z) <= 40:
+                            res.append({"cmd": "_keep", "id": i})      # marching there: taken over, nothing sent
+                            continue
                         res.append({"cmd": "move", "id": i, "x": round(x, 1), "z": round(z, 1),
                                     "fx": round(fx, 1), "fz": round(fz, 1), "auto": True})
             return res, reached, total
 
+        def release_stragglers(dist_of_group):
+            """WIP22: members farther than `straggler` from their spot leave the column (the reserve)."""
+            gone = []
+            for g in a["groups"]:
+                sp = self._spots(g, dist_of_group(g), live_ids)
+                for i in list(g["inf"]):
+                    if i in sp and i in by_id and math.hypot(by_id[i]["x"] - sp[i][0], by_id[i]["z"] - sp[i][1]) > \
+                            float(self.cfg["straggler"]):
+                        for key in ("inf", "front", "back"):
+                            if i in g[key]:
+                                g[key].remove(i)
+                        gone.append(i)
+                if g["inf"] and not g["front"]:
+                    g["front"] = [max(g["inf"], key=lambda j: float(by_id[j]["hp"]) if j in by_id else 0.0)]
+                    g["back"] = [j for j in g["inf"] if j not in g["front"]]
+            if gone:
+                bump("assault-column stragglers left behind as the reserve")
+            return gone
+
         if a["phase"] == "gather":
-            res, reached, total = to_spots(float(self.cfg["gather_distance"]), allow_fire=True)
+            # WIP18 (Perryville 2026-11-17): the gather line was chosen before any enemy was seen and lay 400-600
+            # from brigades in the woods: the west group marched flank-on under their fire. A group's line steps
+            # back along its approach until no visible enemy is within gather_clear of its spots.
+            clear, step, most = (float(self.cfg["gather_clear"]), float(self.cfg["gather_step_back"]),
+                                 float(self.cfg["gather_max_back"]))
+            # WIP22: enemies last seen count too (Stones River: gather lines in front of a line hidden in the woods)
+            from supply import known_enemies
+            live_foes = [e for e in known_enemies(foes) if unit_status(e) not in DEAD_STATUSES and e["kind"] != "Supply"]
+            for g in a["groups"]:
+                extra = float(g.get("extra", 0.0))
+                while extra < most:
+                    spots = self._spots(g, float(self.cfg["gather_distance"]) + extra, live_ids).values()
+                    if not any(math.hypot(e["x"] - sx, e["z"] - sz) < clear for (sx, sz, _, _) in spots
+                               for e in live_foes):
+                        break
+                    extra = min(most, extra + step)
+                if extra > float(g.get("extra", 0.0)):
+                    g["extra"] = extra
+                    bump("assault-column gather lines stepped back from the enemy")
+
+            def gather_spots():
+                res_, reached_, total_ = [], 0, 0
+                for g in a["groups"]:
+                    r, re_, to_ = to_spots(float(self.cfg["gather_distance"]) + float(g.get("extra", 0.0)),
+                                           allow_fire=True, groups=[g])
+                    res_ += r
+                    reached_ += re_
+                    total_ += to_
+                return res_, reached_, total_
+
+            res, reached, total = gather_spots()
             ready = total and reached / total >= float(self.cfg["gather_ready"])
-            if ready or now - a["since"] >= float(self.cfg["gather_timeout_s"]):
-                a["phase"], a["since"], a["line"] = "advance", now, float(self.cfg["gather_distance"])
+            men = sum(float(by_id[i]["hp"]) for g in a["groups"] for i in g["inf"] if i in live_ids)
+            bleeding = a.get("men0") and men < (1.0 - float(self.cfg["gather_loss_go"])) * float(a["men0"])
+            if bleeding and not ready:
+                bump("assault columns sent in early: gathering under fire cost more than going")
+            if not ready and not bleeding and now - a["since"] >= float(self.cfg["gather_timeout_s"]):
+                release_stragglers(lambda g: float(self.cfg["gather_distance"]) + float(g.get("extra", 0.0)))
+                if len([i for g in a["groups"] for i in g["inf"] if i in live_ids]) < 2:
+                    self._end(state, "dissolved (its brigades did not reach the gathering line)")
+                    return set(), []
+            if ready or bleeding or now - a["since"] >= float(self.cfg["gather_timeout_s"]):
+                start = float(self.cfg["gather_distance"]) + max(float(g.get("extra", 0.0)) for g in a["groups"])
+                for g in a["groups"]:
+                    g["extra"] = 0.0
+                a["phase"], a["since"], a["line"] = "advance", now, start
                 bump("assault columns gathered and advancing")
             out += res
         if a["phase"] == "advance":
             res, reached, total = to_spots(a["line"], allow_fire=True)
             closed = total and reached / total >= float(self.cfg["step_ready"])
+            if not closed and now - a["since"] >= float(self.cfg["step_timeout_s"]):
+                release_stragglers(lambda g: a["line"])
+                left = [i for g in a["groups"] for i in g["inf"] if i in live_ids]
+                if len(left) < 2:
+                    self._end(state, "dissolved (its brigades could not keep up)")
+                    return set(), []
+                res, _, _ = to_spots(a["line"], allow_fire=True)
             if closed or now - a["since"] >= float(self.cfg["step_timeout_s"]):
                 nxt = max(float(self.cfg["charge_distance"]), a["line"] - float(self.cfg["step"]))
                 if a["line"] <= float(self.cfg["charge_distance"]):
@@ -317,6 +418,10 @@ class AssaultColumn:
             if zone["verdict"] == "GO" or now - a["since"] >= float(self.cfg["prepare_max_s"]) and \
                     zone["own"] >= 0.75 * zone["enemy"]:
                 a["phase"] = "charge"
+            elif zone["verdict"] in ("TOO FEW", "RECONSIDER") and now - a["since"] >= float(self.cfg["cancel_wait_s"]) \
+                    and zone["own"] >= float(self.cfg["charge_floor"]) * zone["enemy"]:
+                a["phase"] = "charge"                       # WIP22: the temperament's floor (bold: 0.55, careful: 0.85)
+                bump("assault columns charging on the temperament's floor")
             elif zone["verdict"] in ("TOO FEW", "RECONSIDER") and now - a["since"] >= float(self.cfg["cancel_wait_s"]):
                 back = self._back(state, members, by_id)
                 self._end(state, f"cancelled at the charge line: {zone['verdict']} "
@@ -363,13 +468,15 @@ class AssaultColumn:
                 stats["brigades charging in an assault column"] = stats.get("brigades charging in an assault column", 0) + n
             self._end(state, f"charged with {n} units")
         ids = {o_["id"] for o_ in out}
-        return ids | set(take), out
+        return ids | set(take), [o_ for o_ in out if o_["cmd"] != "_keep"]
 
     def _back(self, state, members, by_id):
-        """On a cancel (called before the column is cleared): every member back to its gather spot."""
+        """On a cancel (called before the column is cleared): every member steps back `cancel_back` from the
+        column's current line (WIP22: before, back to the gather line, 700+ across the fire)."""
         out = []
+        line = self.active.get("line") or float(self.cfg["gather_distance"])
         for g in self.active["groups"]:
-            for i, (x, z, fx, fz) in self._spots(g, float(self.cfg["gather_distance"]), set(by_id)).items():
+            for i, (x, z, fx, fz) in self._spots(g, float(line) + float(self.cfg["cancel_back"]), set(by_id)).items():
                 out.append({"cmd": "move", "id": i, "x": round(x, 1), "z": round(z, 1),
                             "fx": round(fx, 1), "fz": round(fz, 1), "auto": True})
         return {o["id"] for o in out}, out
@@ -378,8 +485,7 @@ class AssaultColumn:
         """The zone count of charge_zone for the defenders (enemy within 600 of the objective, their morale, fresh
         reserves), with YOUR side counted as the whole column at the charge line (its charging rank stands 160
         behind the front rank, so beyond 600 of the objective)."""
-        from prompting import BROKEN_ZONE_MORALE, BROKEN_ZONE_RATIO, CHARGE_ZONE_MORALE, CHARGE_ZONE_RATIO, \
-            NO_CHARGE_MORALE
+        from prompting import NO_CHARGE_MORALE, zone_verdict
         a = self.active
         mine, foes = split_units(state)
         o = {"x": a["objective"][1], "z": a["objective"][2], "kind": "Point", "hp": 0, "morale": 0.0, "id": -1}
@@ -390,15 +496,7 @@ class AssaultColumn:
                   and unit_status(u) not in DEAD_STATUSES and u["morale"] >= NO_CHARGE_MORALE
                   and math.hypot(u["x"] - o["x"], u["z"] - o["z"]) <= reach)
         z["own"] = max(z["own"], own)
-        need = BROKEN_ZONE_RATIO if (z["enemy"] > 0 and z["morale"] < BROKEN_ZONE_MORALE) else CHARGE_ZONE_RATIO
-        if z["own"] < need * z["enemy"]:
-            z["verdict"] = "TOO FEW"
-        elif z["reserves"]:
-            z["verdict"] = "RECONSIDER"
-        elif z["enemy"] > 0 and z["morale"] >= CHARGE_ZONE_MORALE:
-            z["verdict"] = "PREPARE"
-        else:
-            z["verdict"] = "GO"
+        z["verdict"] = zone_verdict(z["own"], z["enemy"], z["morale"], z["reserves"])
         return z
 
     # ---- what the model reads ----------------------------------------------------------------------------------
@@ -438,19 +536,29 @@ def column_offer(state, cfg=None):
         if str(o.get("side")) == me:
             continue
         p = (float(o["x"]), float(o["z"]))
-        enemy = sum(float(e["hp"]) for e in foes if e["kind"] in ("Infantry", "Cavalry")
+        # WIP20 (Fredericksburg 2026-11-21): enemies out of sight count where last seen, and only the fit
+        # brigades within reach of the objective (11 "fit brigades" 6 km away were offered against "0 enemy men
+        # seen" on Telegraph Road, 15 minutes after 12 to 17 enemy units stood there)
+        from supply import known_enemies
+        from pocket import DEFAULT_POCKET
+        enemy = sum(float(e["hp"]) for e in known_enemies(foes) if e["kind"] in ("Infantry", "Cavalry")
                     and unit_status(e) not in DEAD_STATUSES and _d(_xz(e), p) <= 1200.0)
-        own = sum(float(u["hp"]) for u in fitb) * float(cfg["share"])
+        near = [u for u in fitb if _d(_xz(u), p) <= float(DEFAULT_POCKET["reach_max"])]
+        if len(near) < 4:
+            continue
+        own = sum(float(u["hp"]) for u in near) * float(cfg["share"])
         if enemy <= 0 or own / enemy >= 1.5:
             r = own / enemy if enemy > 0 else 99.0
             if best is None or r > best[0]:
                 best = (r, o, own, enemy)
     if not best:
         return None
+    from pocket import DEFAULT_POCKET
     r, o, own, enemy = best
-    return (f"ASSAULT COLUMN possible on {o.get('name')}: {int(len(fitb) * float(cfg['share']) + 0.5)} fit brigades "
-            f"(about {own:.0f} men) against {enemy:.0f} enemy men seen within 1200 of it"
-            + (f" ({r:.1f} to 1)" if r < 99 else "") + ". Send \"assault_column\": {\"objective\": \""
+    near = [u for u in fitb if _d(_xz(u), (float(o["x"]), float(o["z"]))) <= float(DEFAULT_POCKET["reach_max"])]
+    return (f"ASSAULT COLUMN possible on {o.get('name')}: {int(len(near) * float(cfg['share']) + 0.5)} fit brigades "
+            f"(about {own:.0f} men) against {enemy:.0f} enemy men seen (or last seen) within 1200 of it"
+            + (f" ({ratio_text(own, enemy)})" if r < 99 else "") + ". Send \"assault_column\": {\"objective\": \""
             + str(o.get("name")) + "\", \"from\": [[x, z], [x, z]], \"go\": true} with one approach point (or two or "
             "three for an envelopment) on the sides to come from.")
 

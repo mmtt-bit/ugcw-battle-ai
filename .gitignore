@@ -29,3 +29,7 @@ venv/
 *.swp
 .DS_Store
 Thumbs.db
+
+# Release builds (installer/build_package.py, Inno Setup)
+dist/
+release-in/

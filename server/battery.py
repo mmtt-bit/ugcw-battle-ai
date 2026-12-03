@@ -288,3 +288,87 @@ def battery_orders(state, orders, cfg=None, terrain=None, pending_moves=None, cl
             key = "auto battery placements (" + why.split(" at ")[0] + ")"
             stats[key] = stats.get(key, 0) + 1
     return out
+
+
+# WIP18 (Iuka 2026-11-17): Wade and Clark broke in about three minutes each once enemy foot came within 480, with
+# friendly infantry 40-300 away (so the lone-battery pull-back never fired). A battery losing men to small-arms
+# fire, or shaken, with enemy foot within fire_retreat_range limbers and moves fire_retreat_distance back.
+DEFAULT_FIRE_RETREAT = {
+    "fire_retreat": True,
+    "fire_retreat_range": 550.0,      # enemy infantry, skirmishers or dismounted troops this close...
+    "fire_retreat_loss": 0.03,        # ...and the battery lost this share of its full strength...
+    "fire_retreat_window_s": 75.0,    # ...within this time, or its morale is under...
+    "fire_retreat_morale": 0.75,
+    "fire_retreat_unscreened": 500.0, # ...or enemy foot within this and no friendly brigade between them...
+    "fire_retreat_screen": 200.0,     # ...(a brigade within this of the line battery -> enemy screens it)
+    "fire_retreat_distance": 300.0,   # it moves this far back, away from that enemy, towards your own infantry
+    "fire_retreat_repeat_s": 120.0,   # at most once per this time per battery
+}
+
+
+def _d_to_seg(p, a, b):
+    dx, dz = b["x"] - a["x"], b["z"] - a["z"]
+    n = dx * dx + dz * dz
+    t = 0.0 if n == 0 else max(0.0, min(1.0, ((p["x"] - a["x"]) * dx + (p["z"] - a["z"]) * dz) / n))
+    return math.hypot(p["x"] - (a["x"] + t * dx), p["z"] - (a["z"] + t * dz))
+
+
+def fire_retreat_orders(state, orders, mem, cfg=None, terrain=None, stats=None):
+    """(ids whose order is replaced, move orders) for batteries under small-arms fire. mem keeps the strength
+    history and the last pull-back per battery between states."""
+    cfg = {**DEFAULT_FIRE_RETREAT, **(cfg or {})}
+    if not cfg["fire_retreat"]:
+        return set(), []
+    now = float(state.get("time", 0.0))
+    p = state["playerSide"]
+    mine = _live([u for u in state["units"] if u["side"] != p])
+    foes = _live([u for u in state["units"] if u["side"] == p])
+    hist = mem.setdefault("hp", {})
+    last = mem.setdefault("last", {})
+    foot = [e for e in foes if e["kind"] in ("Infantry", "Skirmish")
+            or (e["kind"] == "Cavalry" and e.get("mount") in ("dismounted", "dismounting"))]
+    own_inf = [u for u in mine if u["kind"] == "Infantry"]
+    drop, out = set(), []
+    for b in mine:
+        if b["kind"] != "Artillery":
+            continue
+        h = [(t, hp) for t, hp in hist.get(b["id"], []) if now - t <= float(cfg["fire_retreat_window_s"])]
+        h.append((now, float(b["hp"])))
+        hist[b["id"]] = h
+        if not foot or now - last.get(b["id"], -1e9) < float(cfg["fire_retreat_repeat_s"]):
+            continue
+        e, dist = min(((e, math.hypot(e["x"] - b["x"], e["z"] - b["z"])) for e in foot), key=lambda r: r[1])
+        if dist > float(cfg["fire_retreat_range"]):
+            continue
+        lost = (max(hp for _, hp in h) - float(b["hp"])) / max(float(b.get("maxHp") or b["hp"]), 1.0)
+        # unscreened: no steady friendly brigade stands between it and that enemy
+        screened = any(_d_to_seg(u, b, e) < float(cfg["fire_retreat_screen"])
+                       and math.hypot(u["x"] - e["x"], u["z"] - e["z"]) < dist - 50
+                       for u in own_inf if str(u.get("status") or "") == "")
+        unscreened = dist <= float(cfg["fire_retreat_unscreened"]) and not screened
+        if (lost < float(cfg["fire_retreat_loss"]) and float(b["morale"]) >= float(cfg["fire_retreat_morale"])
+                and not unscreened):
+            continue
+        ux, uz = (b["x"] - e["x"]) / max(dist, 1.0), (b["z"] - e["z"]) / max(dist, 1.0)
+        if own_inf:                                    # lean towards the friendly infantry behind it
+            cx = sum(u["x"] for u in own_inf) / len(own_inf) - b["x"]
+            cz = sum(u["z"] for u in own_inf) / len(own_inf) - b["z"]
+            n = math.hypot(cx, cz)
+            if n > 1 and (cx * ux + cz * uz) / n > -0.2:
+                ux, uz = ux + 0.5 * cx / n, uz + 0.5 * cz / n
+                m = math.hypot(ux, uz) or 1.0
+                ux, uz = ux / m, uz / m
+        x = b["x"] + ux * float(cfg["fire_retreat_distance"])
+        z = b["z"] + uz * float(cfg["fire_retreat_distance"])
+        if terrain is not None and hasattr(terrain, "nearest_passable"):
+            spot = terrain.nearest_passable(x, z)
+            if spot is None:
+                continue
+            x, z = spot
+        last[b["id"]] = now
+        drop.add(b["id"])
+        out.append({"cmd": "move", "id": b["id"], "x": round(x, 1), "z": round(z, 1), "auto": True})
+        if stats is not None:
+            k = "batteries pulled back from enemy foot under small-arms fire"
+            stats[k] = stats.get(k, 0) + 1
+    return drop, out

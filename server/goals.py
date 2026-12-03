@@ -90,9 +90,37 @@ def goals_lines(goals):
     return lines
 
 
+def protect_lines(goals, state):
+    """WIP25 (Suffolk 2026-11-23): "Eliminate Caskie / Dearing / Stribling" were the player's goals; the three
+    batteries were taken out of their works and lost by 46 min. Our units the player must destroy, named."""
+    me = state.get("playerSide")
+    mine = [u for u in state.get("units") or [] if u.get("side") != me]
+    rows, seen = [], set()
+    for e in goals or []:
+        if not isinstance(e, dict) or str(e.get("result", "")).lower() not in ("victory", "draw"):
+            continue
+        for g in _goals(e, "and") + _goals(e, "or"):
+            if g.get("type") != "DestroyUnit" or g.get("state"):
+                continue
+            text = goal_text(g)
+            low = _norm(text)
+            for u in mine:
+                name = _norm(u.get("name", ""))
+                if len(name) >= 4 and name in low and u["id"] not in seen:
+                    seen.add(u["id"])
+                    rows.append(f"#{u['id']} {u['name']} ({u.get('kind', '').lower()}"
+                                + (", in a work" if u.get("fort") else ", NOT in a work") + ")")
+    if not rows:
+        return []
+    return ["PROTECT (the player's goals need these units of yours destroyed; each one kept alive denies them): "
+            + "; ".join(rows) + ". Keep them in their works or behind steady infantry; never send them forward."]
+
+
 # ----- strategic plan: which way to win, and so attack or defend --------------------------------
 import itertools
 import math
+
+from ratio import ratio_of
 
 PLAN_DEFAULTS = {
     "enabled": True,
@@ -178,6 +206,61 @@ def solve_routes(goals):
             elif not victory and drawn and not any(r <= sset for r in draw) and not any(r <= sset for r in win):
                 draw.append(sset)
     return atoms, win, draw
+
+
+def _norm(text):
+    return "".join(ch for ch in str(text or "").lower() if ch.isalnum())
+
+
+def _match_score(key, o, message=None):
+    raw = str(key or "").strip()
+    name = _norm(o.get("name", ""))
+    if not name:
+        return 0.0
+    if message and name in _norm(message):
+        return 2.0
+    k = _norm(raw.split("_")[0]) if "_" in raw else _norm(raw)
+    if not k:
+        return 0.0
+    if name == k:
+        return 1.9
+    if name.startswith(k) or k.startswith(name) or k in name or name in k:
+        return 1.5
+    import difflib
+    return difflib.SequenceMatcher(None, k, name).ratio()
+
+
+def _same_objective(key, o, message=None, objectives=None):
+    """WIP22 fix: the game's keys and display names differ in more than case: "MaryesHeights_Fredericksburg" for
+    "Marye's Heights", "TelergraphRoad_..." (sic) for "Telegraph Road", "NashvilleTurnPikeEast" for "Nashville
+    Pike East". Compared on letters and digits only, the key without its "_map" suffix, the goal's message ("Hold
+    Nashville Pike East") first, and a close spelling (difflib, 0.75) for the typos; among `objectives`, only the
+    best match counts (East is not West). Before, must_take matched none of these (no MUST_ATTACK, no ATTACK OR
+    LOSE at Fredericksburg or Stones River)."""
+    sc = _match_score(key, o, message)
+    if sc < 0.75:
+        return False
+    if objectives:
+        best = max(_match_score(key, p, message) for p in objectives)
+        return sc >= best
+    return True
+
+
+def must_take(goals, objectives, ai_side):
+    """WIP18 (Perryville 2026-11-17): objectives the player WINS by holding (a CaptureObjectivePoint in a Victory
+    entry) that the AI does not hold now. While one is listed, defending loses the battle."""
+    out = []
+    for entry in goals or []:
+        if not isinstance(entry, dict) or str(entry.get("result", "")).lower() != "victory":
+            continue
+        for g in _goals(entry, "and") + _goals(entry, "or"):
+            if g.get("type") != "CaptureObjectivePoint":
+                continue
+            for o in objectives or []:
+                if (_same_objective(g.get("objective"), o, g.get("message"), objectives) and o.get("side") != ai_side
+                        and o not in out):
+                    out.append(o)
+    return out
 
 
 def _objective_for(text, objectives):
@@ -356,7 +439,8 @@ def make_plan(goals, state, objectives, kd_est, minutes_in_contact, own_loss=0.0
             if best_d is None or key < best_d[0]:
                 best_d = (key, route, nd)
         mode = "DEFEND"
-        posture = (f"DEFEND (assault abandoned): {names} is out of reach (force ratio {overall:.2f}, under "
+        posture = (f"DEFEND (assault abandoned): {names} is out of reach (force ratio {overall:.2f}: "
+                   f"{ratio_of(overall)}, under "
                    f"{abandon_thr:.2f}). Do not plan, stage or launch any assault on it"
                    f" until the ratio is above {float(cfg['resume_ratio']):.2f}. ")
         if best_d is not None:
@@ -415,7 +499,8 @@ def make_plan(goals, state, objectives, kd_est, minutes_in_contact, own_loss=0.0
         need_cap = secure
         names = ", ".join(n[2].get("name") for n in secure)
         mode = "ATTACK"
-        posture = (f"ATTACK to secure {names}: you have the numbers (force ratio {overall:.2f}) and the player's "
+        posture = (f"ATTACK to secure {names}: you have the numbers (force ratio {overall:.2f}: "
+                   f"{ratio_of(overall)}) and the player's "
                    "victory needs it. Take it now, before the player is set on it: an assault group of at least "
                    "1.5 times the defenders' strength, coming from two sides at once, the rest of the line firing "
                    "from cover. Holding it denies the player's victory (a draw at worst); the casualty condition "

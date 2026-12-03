@@ -101,6 +101,14 @@ namespace UgcwAi
 			{
 				return;
 			}
+			// 0.1.5 WIP24: CancelActions() takes a brigade out of its field work (Supply raid 2026-11-23: 9 of 9
+			// hold / range_attack orders to a brigade in a work had it out at the next state). In a work it fires
+			// by itself at what is in range: a range_attack is ignored there. attack / charge still leave the work.
+			if (kind == "range_attack" && unitModel3.Fortification != null)
+			{
+				Debug.Log("[UgcwAi] range_attack " + unitModel3.id + " ignored: in a field work, it fires from it");
+				return;
+			}
 			unitModel3.CancelActions();
 			if (kind == "attack")
 			{
@@ -131,6 +139,12 @@ namespace UgcwAi
 			UnitModel unitModel = Orders.Controllable(id);
 			if (unitModel == null)
 			{
+				return;
+			}
+			// 0.1.5 WIP24: a brigade in a field work already holds; CancelActions() would take it out of the work
+			if (unitModel.Fortification != null)
+			{
+				Debug.Log("[UgcwAi] hold " + unitModel.id + " ignored: already holding a field work");
 				return;
 			}
 			unitModel.CancelActions();

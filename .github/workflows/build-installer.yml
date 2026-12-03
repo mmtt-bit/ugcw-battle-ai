@@ -1,0 +1,105 @@
+# Builds UGCW-Battle-AI-v<VERSION>-Setup.exe on Windows with Inno Setup.
+#
+# No third-party or GitHub-published actions: the repository only allows actions owned by mmtt-bit, so every
+# step is a plain command (git, the runner's Python, choco, gh).
+#
+# The modded game DLL is never in git: it is taken from the release package zip attached to the GitHub release
+# v<VERSION> (draft or published): ugcw-battle-ai-v<VERSION>.zip, which holds game-dll/Assembly-CSharp.dll.
+# The exe is uploaded to that same release when it has none yet, for a pull request too: download it from the
+# release page (drafts are visible to the repository's maintainers only). An exe already attached is kept as is (its
+# checksum is in the release notes): a pull request then only checks that the exe builds, a published release does
+# not rebuild it, and only a manual run (workflow_dispatch) replaces it.
+name: Build installer
+
+on:
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REF: ${{ github.event_name == 'release' && github.event.release.tag_name || github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Get the code
+        run: |
+          git init -q .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch -q --depth 1 origin "$REF"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%h %s'
+
+      - name: Tests
+        run: |
+          python --version
+          python -m unittest discover -s tests
+
+      - name: Read VERSION
+        id: v
+        run: echo "version=$(tr -d '\r\n' < VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Get the modded DLL from the release package
+        id: dll
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          mkdir -p release-in
+          EXE="UGCW-Battle-AI-v$VERSION-Setup.exe"
+          if [ "$GITHUB_EVENT_NAME" = "release" ] && \
+             gh release view "v$VERSION" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx "$EXE"; then
+            # Keep the exe already attached: its SHA-256 and VirusTotal report are in the release notes,
+            # and a rebuild would change both (Inno Setup stamps the build time into the file).
+            echo "::notice::$EXE is already attached to v$VERSION: kept as is, not rebuilt."
+            echo "have=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if ! gh release download "v$VERSION" -R "$GITHUB_REPOSITORY" -p "ugcw-battle-ai-v$VERSION.zip" -D release-in --clobber; then
+            if [ "$GITHUB_EVENT_NAME" = "release" ]; then
+              echo "::error::ugcw-battle-ai-v$VERSION.zip is not attached to the release v$VERSION"; exit 1
+            fi
+            echo "::warning::No release v$VERSION with ugcw-battle-ai-v$VERSION.zip yet (a draft is enough): the exe is not built. Create it, then run this again."
+            echo "have=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "have=true" >> "$GITHUB_OUTPUT"
+          python -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); open('release-in/Assembly-CSharp.dll','wb').write(z.read(sys.argv[2]))" \
+            "release-in/ugcw-battle-ai-v$VERSION.zip" "ugcw-battle-ai-v$VERSION/game-dll/Assembly-CSharp.dll"
+
+      - name: Build the release package
+        if: steps.dll.outputs.have == 'true'
+        run: python installer/build_package.py --dll release-in/Assembly-CSharp.dll
+
+      - name: Install Inno Setup if missing
+        if: steps.dll.outputs.have == 'true'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Build the exe
+        if: steps.dll.outputs.have == 'true'
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.v.outputs.version }}" installer\ugcw-battle-ai.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Attach the exe to the release
+        if: steps.dll.outputs.have == 'true'
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          EXE="UGCW-Battle-AI-v$VERSION-Setup.exe"
+          if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] && \
+             gh release view "v$VERSION" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx "$EXE"; then
+            # Never replace a published checksum by accident: only a manual run (workflow_dispatch) replaces it.
+            echo "::notice::$EXE built fine but NOT uploaded: v$VERSION already has one. Run the workflow by hand to replace it."
+            exit 0
+          fi
+          gh release upload "v$VERSION" "dist/$EXE" --clobber -R "$GITHUB_REPOSITORY"
+          echo "::notice::$EXE attached to the release v$VERSION"

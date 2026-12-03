@@ -1321,7 +1321,8 @@ class Wip4Rules(unittest.TestCase):
 
     def test_the_server_latches_the_abandon_and_ignores_new_assaults(self):
         cmd = planner_server.Commander(dict(planner_server.load_config(os.path.join(SERVER, "config.json")),
-                                            llm_plus=False))       # the plan exists in the full system only
+                                            llm_plus=False,        # the plan exists in the full system only
+                                            backend="placeholder"))  # no model needed (no Claude Code on CI)
         cmd.goals = SHILOH_GOALS
         early = self.outnumbered(600.0)
         with redirect_stdout(io.StringIO()):
@@ -1687,7 +1688,8 @@ class Wip9Rules(unittest.TestCase):
         self.assertAlmostEqual(strength(units), strength(units[:1]))
 
     def test_a_terrain_update_keeps_the_battle(self):
-        cmd = planner_server.Commander(planner_server.load_config(os.path.join(SERVER, "config.json")))
+        cmd = planner_server.Commander(dict(planner_server.load_config(os.path.join(SERVER, "config.json")),
+                                            backend="placeholder"))  # no model needed (no Claude Code on CI)
         n = 60
         msg = {"type": "terrain", "minX": 0, "minZ": 0, "maxX": 6000, "maxZ": 6000, "step": 100,
                "terrain": ["." * n] * n, "heights": ["1" * n] * n, "legend": {".": "Grass"}, "objectives": [OBJECTIVE]}
@@ -2194,7 +2196,7 @@ class Wip15ChargeZoneSectorsAndLlmPlus(unittest.TestCase):
         target = soldier(9, "North", 0, 300, morale=0.25)
         steady = [soldier(10 + k, "North", 150 * k - 150, 450, morale=0.95) for k in range(3)]
         lines = charge_opportunities([soldier(1, "South", 0, 0)], [target] + steady, {"charge": 500})
-        self.assertIn("zone 600: yours 1500 vs 6000 men", lines[0])
+        self.assertIn("zone 600: yours 1650 vs 6600 men", lines[0])   # WIP20: 1 star each = +10 %
         self.assertTrue(lines[0].endswith("TOO FEW"))
 
     def test_force_by_sector(self):
@@ -2423,9 +2425,10 @@ class Wip17AntietamFixes(unittest.TestCase):
                                  {"name": "w3", "x": 5000, "z": 5000, "hp": 100, "free": True}]}
         lines = works.fortification_lines(st)
         self.assertIn("1 of your brigades in works", lines[0])
-        self.assertEqual(len(lines), 2)
-        self.assertIn("free work at 1000,1300", lines[1])
-        self.assertIn("nearest brigade #1", lines[1])
+        self.assertEqual(len(lines), 3)                                  # WIP18: the held work is listed too
+        self.assertIn("#2 Infantry 2 holds the work", lines[1])
+        self.assertIn("free work at 1000,1300", lines[2])
+        self.assertIn("nearest brigade #1", lines[2])
         clean = prompting.sanitize([{"cmd": "fortify", "id": 1, "x": 1000, "z": 1300},
                                     {"cmd": "fortify", "id": 2}], st, 10)
         self.assertEqual(clean, [{"cmd": "fortify", "id": 1, "x": 1000.0, "z": 1300.0}])
@@ -2458,5 +2461,319 @@ class Wip17AntietamFixes(unittest.TestCase):
         self.assertEqual(len(sb["history"]), 4)                          # the original is left untouched
 
 
+GOALS_HOLD = [{"result": "Victory", "or": [], "and": [{"type": "CaptureObjectivePoint", "state": False,
+                                                      "message": "Hold Perryville crossroads", "objective": "Perry"}]},
+              {"result": "Defeat", "or": [], "and": []}]
+
+
+class Wip18PerryvilleIuka(unittest.TestCase):
+    """Perryville and Iuka (2026-11-17, llm_plus): works left at minute 0, a defence that lost on the clock, an
+    open flank never seen, guns broken by rifle fire, idle cavalry."""
+    def test_postures_hold_and_attack_or_lose(self):
+        import situation
+        obj = [{"name": "Iuka junction", "x": 0.0, "z": 0.0, "side": "South", "victoryPoints": 500}]
+        st = {"playerSide": "North", "time": 0.0, "units": [soldier(1, "South", 0, 0)], "objectives": obj}
+        text = "\n".join(situation.situation_lines(st, obj))
+        self.assertIn("Posture: HOLD: no enemy seen yet", text)
+        obj = [{"name": "Perryville crossroads", "x": 0.0, "z": 0.0, "side": "North", "victoryPoints": 500}]
+        st = {"playerSide": "North", "time": 3000.0, "units": [soldier(1, "South", 0, -1500),
+                                                                soldier(9, "North", 0, 0), soldier(8, "North", 50, 0)],
+              "objectives": obj, "battleGoals": GOALS_HOLD}
+        text = "\n".join(situation.situation_lines(st, obj))
+        self.assertIn("ATTACK OR LOSE: the player wins by holding Perryville crossroads", text)
+        self.assertNotIn("DEFEND", text)
+
+    def test_must_attack_relaxes_too_few(self):
+        import prompting
+        target = soldier(9, "North", 0, 0, morale=0.7)
+        mine = [soldier(1, "South", 0, -300, hp=1300.0)]
+        try:
+            self.assertEqual(prompting.charge_zone(target, mine, [target])["verdict"], "TOO FEW")
+            prompting.MUST_ATTACK = True
+            self.assertEqual(prompting.charge_zone(target, mine, [target])["verdict"], "PREPARE")
+            mine[0]["hp"] = 1000.0                                       # short by a third: still too few
+            self.assertEqual(prompting.charge_zone(target, mine, [target])["verdict"], "TOO FEW")
+        finally:
+            prompting.MUST_ATTACK = False
+
+    def test_brigade_in_work_stays(self):
+        import prompting
+        import works
+        obj = [{"name": "Iuka junction", "x": 0.0, "z": 0.0, "side": "South"}]
+        inside = soldier(1, "South", 200, 0, fort=True, morale=0.4)
+        st = {"playerSide": "North", "time": 600.0, "objectives": obj,
+              "units": [inside, soldier(9, "North", 200, -700)],
+              "fortifications": [{"name": "w", "x": 200, "z": 0, "hp": 3000, "free": False, "occupant": 1}]}
+        self.assertFalse(prompting.needs_rest(inside))
+        orders = [{"cmd": "move", "id": 1, "x": 200, "z": 500}]
+        self.assertEqual(works.hold_works_guard(st, orders, None, {}), [])
+        inside["morale"] = 0.15                                         # breaking: it may go
+        self.assertEqual(works.hold_works_guard(st, orders, None, {}), orders)
+        inside["morale"] = 0.6
+        st["units"] += [soldier(10 + k, "North", 200, -250) for k in range(4)]   # about to be cut off
+        self.assertEqual(works.hold_works_guard(st, orders, None, {}), orders)
+        lines = works.fortification_lines(st)
+        self.assertIn("holds the work at 200,0", lines[1])
+        self.assertIn("IN WORK", prompting.build_user_prompt(st, [], []))
+
+    def test_open_flank(self):
+        import terrain
+        import works
+        grid = ["." * 40 for _ in range(40)]
+        t = terrain.TerrainMap({"minX": 0, "minZ": 0, "maxX": 4000, "maxZ": 4000, "step": 100, "terrain": grid,
+                                "heights": ["1" * 40] * 40, "legend": {".": "Grass"}, "objectives": []})
+        obj = [{"name": "Perryville crossroads", "x": 2000.0, "z": 2000.0, "side": "North"}]
+        mine = [soldier(k, "South", 1600 + 200 * k, 3400) for k in range(1, 5)]
+        foes = [soldier(9, "North", 2000, 2000), soldier(8, "North", 2000, 2600), soldier(7, "North", 1400, 2400)]
+        st = {"playerSide": "North", "time": 1800.0, "objectives": obj, "units": mine + foes,
+              "battleGoals": GOALS_HOLD}
+        pts = works.open_flank_points(st, t)
+        self.assertTrue(pts)
+        for o, (px, pz), angle, where, u, dist, *_ in pts:
+            self.assertGreaterEqual(angle, 70.0)
+            self.assertTrue(all(math.hypot(e["x"] - px, e["z"] - pz) >= 700 for e in foes))
+        self.assertIn("OPEN FLANK", works.open_flank_lines(st, t)[0])
+
+    def test_column_gather_line_steps_back_from_the_enemy(self):
+        import column
+        o = {"name": "Gap", "x": 0.0, "z": 0.0, "side": "North"}
+        mine = [soldier(k, "South", -2500 + 200 * (k % 5), -300 + 200 * (k // 5)) for k in range(1, 11)]
+        foes = [soldier(50, "North", 0, 0), soldier(51, "North", -1000, 0)]      # a brigade 250 from the line
+        st = {"playerSide": "North", "time": 2000.0, "objectives": [o], "units": mine + foes}
+        col = column.AssaultColumn()
+        col.command({"objective": "Gap", "from": [[-2000, 0]], "go": True}, st)
+        stats = {}
+        ids, out = col.orders(st, [], None, stats)
+        self.assertGreaterEqual(col.active["groups"][0]["extra"], 400.0)
+        moves = [o_ for o_ in out if o_["cmd"] == "move"]
+        self.assertTrue(moves)
+        self.assertTrue(all(math.hypot(m["x"] + 1000, m["z"]) >= 690 for m in moves))
+        self.assertIn("assault-column gather lines stepped back from the enemy", stats)
+
+    def test_battery_pulls_back_under_small_arms_fire(self):
+        import battery
+        gun = soldier(1, "South", 0, 0, kind="Artillery", hp=346.0, maxHp=346.0, limber="ready")
+        foot = soldier(9, "North", 0, 480, kind="Skirmish")
+        own = soldier(2, "South", 50, 250)                                  # between the guns and the enemy
+        st = {"playerSide": "North", "time": 600.0, "units": [gun, foot, own]}
+        mem, stats = {}, {}
+        self.assertEqual(battery.fire_retreat_orders(st, [], mem, None, None, stats), (set(), []))
+        st["time"], gun["hp"] = 630.0, 330.0                                # lost 16 men (5 %) in 30 s
+        ids, out = battery.fire_retreat_orders(st, [], mem, None, None, stats)
+        self.assertEqual(ids, {1})
+        self.assertEqual(out[0]["cmd"], "move")
+        self.assertLess(out[0]["z"], -200)                                  # away from the enemy
+        st["time"] = 660.0
+        self.assertEqual(battery.fire_retreat_orders(st, [], mem, None, None, stats)[0], set())   # not again yet
+        # unscreened: the enemy foot within 500 and no brigade between -> back before losing men
+        gun2 = soldier(3, "South", 2000, 0, kind="Artillery", hp=346.0, maxHp=346.0, limber="ready")
+        st2 = {"playerSide": "North", "time": 600.0,
+               "units": [gun2, soldier(8, "North", 2000, 450), soldier(4, "South", 2200, -100)]}
+        self.assertEqual(battery.fire_retreat_orders(st2, [], {}, None, None, {})[0], {3})
+
+    def test_cavalry_raid(self):
+        import cavalry
+        cav = soldier(1, "South", 0, 0, kind="Cavalry", hp=675.0, maxHp=675.0)
+        gun = soldier(9, "North", 1500, 0, kind="Artillery", hp=300.0)
+        inf = soldier(8, "North", 1500, 900)                                 # 900 away from the guns
+        st = {"playerSide": "North", "time": 1200.0, "units": [cav, gun, inf]}
+        rows = cavalry.raid_targets(st)
+        self.assertEqual([(c["id"], t["id"], via) for c, t, d, via in rows], [(1, 9, None)])
+        self.assertIn("RAID TARGETS", cavalry.raid_lines(st)[0])
+        mem = {}
+        self.assertEqual(cavalry.raid_orders(st, [], mem, None, {}),
+                         [{"cmd": "charge", "id": 1, "target": 9, "auto": True}])
+        self.assertEqual(cavalry.raid_orders(st, [], mem, None, {}), [])  # once per 10 minutes
+        inf["z"] = 200.0                                                  # guarded now
+        self.assertEqual(cavalry.raid_targets(st), [])
+        # guns 400 behind a line of infantry that blocks the straight ride: round the end of the line
+        line = [soldier(30 + k, "North", 1100, -300 + 150 * k) for k in range(5)]
+        st2 = {"playerSide": "North", "time": 1200.0,
+               "units": [dict(cav), soldier(9, "North", 1500, 0, kind="Artillery", hp=300.0)] + line}
+        rows = cavalry.raid_targets(st2)
+        self.assertEqual(len(rows), 1)
+        via = rows[0][3]
+        self.assertIsNotNone(via)
+        self.assertTrue(all(math.hypot(e["x"] - via[0], e["z"] - via[1]) >= 300 for e in line))
+        out = cavalry.raid_orders(st2, [], {}, None, {})
+        self.assertEqual(out[0]["cmd"], "move")
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class Wip19Fredericksburg(unittest.TestCase):
+    """Fredericksburg (2026-11-21, llm_plus): 40,765 men of the first phase counted lost when the game took them off
+    the map, the battle scored with the first phase result after 118 min of the second, cavalry fighting mounted in
+    the woods and cavalry without ammunition sent away from its wagon by the fallback rule."""
+
+    def _commander(self, mode="llm_plus"):
+        config = planner_server.load_config(os.path.join(SERVER, "config.json"))
+        config["backend"] = "placeholder"
+        config["assessment"] = {"enabled": False}
+        config["llm_only"], config["llm_plus"] = mode == "llm_only", mode == "llm_plus"
+        commander = planner_server.Commander(config)
+
+        class Stub:
+            supports_schema = False
+            last_info = {}
+
+            def complete(self, system, user, **kw):
+                return json.dumps({"reasoning": "Hold.", "orders": []})
+
+        commander.backend = Stub()
+        commander.goals = GOALS
+        return commander, config
+
+    def _plan(self, commander, state):
+        cwd = os.getcwd()
+        os.chdir(SERVER)
+        try:
+            with redirect_stdout(io.StringIO()):
+                commander.track(state)
+                return commander.plan(state, os.devnull)
+        finally:
+            os.chdir(cwd)
+
+    def _woods(self):
+        import terrain
+        n = 60
+        return terrain.TerrainMap({"minX": 0, "minZ": 0, "maxX": 6000, "maxZ": 6000, "step": 100,
+                                   "terrain": ["f" * n] * n, "heights": ["1" * n] * n,
+                                   "legend": {"f": "Forest"}, "objectives": []})
+
+    def _cav_state(self, t, hp, mount="mounted"):
+        st = battle(3, 3, t)
+        st["units"].append(unit(40, "Cavalry", "South", 1000, 3600, hp=hp, mount=mount, canDismount=True,
+                                range=340))
+        return st
+
+    def test_llm_plus_dismounts_cavalry_under_infantry_fire_in_the_woods(self):
+        commander, _ = self._commander()
+        commander.terrain = self._woods()
+        self._plan(commander, self._cav_state(1800.0, 1500))
+        orders = self._plan(commander, self._cav_state(1830.0, 1470))
+        mine = [o for o in orders if o["id"] == 40]
+        self.assertEqual([(o["cmd"], o.get("value")) for o in mine], [("mount", "dismount")])
+        self.assertTrue(any(k.startswith("cavalry_foot") for k in commander.stats))
+
+    def test_cavalry_foot_off_in_llm_only(self):
+        commander, _ = self._commander("llm_only")
+        commander.terrain = self._woods()
+        self._plan(commander, self._cav_state(1800.0, 1500))
+        orders = self._plan(commander, self._cav_state(1830.0, 1470))
+        self.assertFalse([o for o in orders if o["id"] == 40 and o["cmd"] == "mount"])
+
+    def test_rest_move_to_the_wagon_stays_a_move(self):
+        import prompting
+        cav = unit(40, "Cavalry", "South", 1000, 3600, hp=600, ammo=0.0, range=340)
+        wagon = unit(70, "Supply", "South", 1000, 1500, supplyRange=450)
+        foe = unit(5001, "Infantry", "North", 1000, 3900)
+        st = {"playerSide": "North", "time": 600.0, "units": [cav, wagon, foe], "objectives": [OBJECTIVE]}
+        out = prompting.sanitize([{"cmd": "move", "id": 40, "x": 1000, "z": 1700}], st, 10, None, 500, {}, {})
+        self.assertEqual(out[0]["cmd"], "move")
+        # a move of a spent unit towards the enemy is still replaced by a fallback
+        out = prompting.sanitize([{"cmd": "move", "id": 40, "x": 1300, "z": 3800}], st, 10, None, 500, {}, {})
+        self.assertNotEqual(out[0]["cmd"], "move")
+
+    def test_units_taken_off_at_a_phase_end_are_not_lost(self):
+        from report import BattleReport
+        r = BattleReport()
+        first = [unit(k, "Infantry", "South", 100 * k, 0) for k in range(1, 9)]
+        foes = [unit(900, "Infantry", "North", 0, 500)]
+        r.update({"playerSide": "North", "time": 0.0, "units": first + foes})
+        first[0]["hp"] = 1000                                    # 500 men lost in the first phase
+        r.update({"playerSide": "North", "time": 600.0, "units": first + foes})
+        r.mark_phase_end(1)
+        second = [unit(k, "Infantry", "South", 100 * k, 0) for k in range(20, 25)]
+        r.update({"playerSide": "North", "time": 700.0, "units": second + foes})
+        second[0]["hp"] = 1200
+        r.update({"playerSide": "North", "time": 1300.0, "units": second + foes})
+        self.assertEqual(round(r.own_loss), 800)
+        self.assertEqual(len(r.withdrawn), 8)
+        self.assertEqual(r.units_lost(), 0)
+        self.assertEqual([p["own_lost"] for p in r.phase_losses()], [500, 300])
+        self.assertAlmostEqual(r.played_since_phase(), 700.0)
+        res = r.finish(None, [], None, None, False, None)
+        self.assertEqual(res["own_units_withdrawn"], 8)
+        self.assertIn("Losses by phase", __import__("report").format_report(res))
+
+    def test_mass_departure_without_phase_event_is_a_withdrawal_but_a_rout_is_a_loss(self):
+        from report import BattleReport
+        r = BattleReport()
+        mine = [unit(k, "Infantry", "South", 100 * k, 0) for k in range(1, 11)]
+        foes = [unit(900, "Infantry", "North", 0, 500)]
+        for t in (0.0, 30.0, 60.0, 90.0):
+            r.update({"playerSide": "North", "time": t, "units": mine + foes})
+        mine[9]["status"] = "routing"
+        r.update({"playerSide": "North", "time": 120.0, "units": mine + foes})
+        r.update({"playerSide": "North", "time": 150.0, "units": mine[:9] + foes})   # the routed brigade is gone
+        self.assertEqual(round(r.own_loss), 1500)
+        r.update({"playerSide": "North", "time": 180.0, "units": mine[:2] + foes})   # 7 leave together
+        self.assertEqual(round(r.own_loss), 1500)
+        self.assertEqual(len(r.withdrawn), 7)
+
+    def test_battle_left_during_the_next_phase_is_interrupted(self):
+        commander, config = self._commander()
+        commander.report = __import__("report").BattleReport()
+        mine = [unit(k, "Infantry", "South", 100 * k, 0) for k in range(1, 4)]
+        foes = [unit(900, "Infantry", "North", 0, 500)]
+        commander.report.update({"playerSide": "North", "time": 0.0, "units": mine + foes})
+        mine[0]["hp"] = 900
+        commander.report.update({"playerSide": "North", "time": 300.0, "units": mine + foes})
+        commander.report.update({"playerSide": "North", "time": 600.0, "units": mine + foes})
+        with redirect_stdout(io.StringIO()):
+            planner_server.handle(Sink(), {"type": "battle_end", "result": "Victory", "resultKind": "mission"},
+                                  os.devnull, commander, config)
+        self.assertEqual(commander.phases_done, 1)
+        commander.report.update({"playerSide": "North", "time": 600.0 + 3600.0, "units": mine + foes})
+        saved = planner_server.record, planner_server.scoreboard_line
+        got = {}
+        planner_server.record = lambda report, backend_name=None, dry_run=False: got.update(report) or {}
+        planner_server.scoreboard_line = lambda sb: ""
+        try:
+            with redirect_stdout(io.StringIO()):
+                commander.finish_battle(None, None, os.devnull)
+        finally:
+            planner_server.record, planner_server.scoreboard_line = saved
+        self.assertEqual(got["outcome"], "interrupted")
+        self.assertEqual(got["points"], 0)
+        self.assertEqual(got["phases"], 2)
+
+    def test_fix_scoreboard_marks_a_battle_interrupted(self):
+        import fix_scoreboard
+        sb = {"battles": 2, "points": 1, "draws": 1, "defeats": 1, "interrupted": 0, "men_lost": 60000,
+              "enemy_men_lost_seen": 10000,
+              "by_model": {"m": {"battles": 2, "points": 1, "victories": 0, "defeats": 1, "draws": 1,
+                                 "men_lost": 60000, "enemy_men_lost_seen": 10000}},
+              "history": [{"ended": "a", "outcome": "defeat", "points": 0, "model": "m", "own_men_lost": 10000,
+                           "enemy_men_lost_seen": 1000},
+                          {"ended": "b", "outcome": "draw", "points": 1, "model": "m", "own_men_lost": 50000,
+                           "enemy_men_lost_seen": 9000}]}
+        new, changed = fix_scoreboard.mark_interrupted(sb, {"b": None})
+        self.assertEqual(len(changed), 1)
+        self.assertEqual((new["points"], new["draws"], new["interrupted"], new["battles"]), (0, 0, 1, 2))
+        self.assertEqual(new["by_model"]["m"]["points"], 0)
+        self.assertEqual(new["history"][1]["outcome"], "interrupted")
+        self.assertEqual(sb["points"], 1)                               # the original is untouched
+
+
+class Wip20Planner(unittest.TestCase):
+    """WIP20 passes in the planner (llm_plus): opportunity strike, wagon escort."""
+    _commander = Wip19Fredericksburg._commander
+    _plan = Wip19Fredericksburg._plan
+
+    def test_llm_plus_strikes_and_escorts(self):
+        commander, _ = self._commander()
+        st = battle(3, 3, 1800.0)
+        for x in st["units"]:
+            if x["side"] == "North":
+                x["x"] += 30000            # the normal enemy far away
+        st["units"].append(unit(5050, "Infantry", "North", 1000, 4000, hp=900, morale=0.3))   # shaken, alone
+        st["units"].append(unit(70, "Supply", "South", 1000, 2000, hp=100))
+        st["units"].append(unit(4, "Infantry", "South", 1300, 2300))   # reserve brigade out of contact
+        st["units"].append(unit(5060, "Cavalry", "North", 1600, 2700))                          # 920 from the wagon
+        orders = self._plan(commander, st)
+        self.assertTrue(any(o.get("strike") == "go" and o["target"] == 5050 for o in orders), orders)
+        self.assertTrue(any(o.get("escort") == 70 for o in orders), orders)

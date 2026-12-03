@@ -1,6 +1,7 @@
 Game rules for the AI commander (Ultimate General: Civil War). Edit freely: re-read at every planning pause.
 They hold the rules of the game and what the server enforces; doctrine is in strategy.md. These rules win.
-(Previous versions are kept in old/: game_rules.2026-11-09.md, game_rules.2026-11-13.md.)
+(Previous versions are kept in old/: game_rules.2026-11-09.md, game_rules.2026-11-13.md, game_rules.2026-11-17.md,
+game_rules.2026-11-21.md.)
 
 HIDDEN TROOPS AND SLOW GROUND
 - Woods, dense woods and wheat (not fortifications) can hide enemy troops that see and shoot you while you cannot see
@@ -86,6 +87,13 @@ averages over the random roll of each volley and vary a little with the weapon)
   together, or move the line into cover (woods, fortifications) out of its fire.
 
 UNIT STATES
+- ROTATION (server, llm plus): a brigade in contact under morale 0.55 (0.45 in forest or works) that you left
+  holding or firing swaps with a fresh brigade (morale 0.75+, 60 %+ of its men, ammunition 40 %+, out of contact)
+  within 900: the fresh one takes its place, the shaken one steps 350 back. Rotate early yourself: a brigade at 0.5
+  in contact breaks within minutes (3rd Ky, 0.50 to 0.29 in three minutes at 400).
+- Shaken units (under 0.45, or falling back) with enemy horse within 800 and no steady brigade near are sent behind
+  the nearest steady brigade, away from the horse: cavalry rides down lone remnants, not a line. Rally spots on high
+  ground keep 700 from enemy horse.
 - Routing units flee and ignore orders until they rally: never order them, never send others to "save" them.
 - Shattered and captured units are out of the fight: no orders, do not count them in the line.
 - A unit missing from YOUR UNITS is gone. Only Infantry, Cavalry, Artillery and Skirmish take combat orders;
@@ -125,11 +133,25 @@ PLAN AND POSTURE
   local superiority, launch at once. Minutes in TEMPO count from the start of this phase.
 - Strength: compare by men and morale, not by the number of brigades. The enemy strength only counts units you see:
   be careful before concluding you are stronger.
+- COMMANDER'S TEMPERAMENT (line in the state): your temperament decides when the plan (take the objective) and the
+  balance or the losses disagree. Bold or reckless: the objective comes first, relaunch with fresh brigades,
+  losses do not stop you. Careful: the army comes first, attack only with a clear local superiority after the guns
+  have shaken the defenders, cancel an assault that costs twice the enemy's losses. Balanced: one prepared,
+  decisive assault at even odds or better where you strike, not five small ones. LOSS BUDGET SPENT (careful and
+  balanced generals): no new assault column (the server refuses it), keep what remains.
+- Force ratios are always written the same way, larger side first: "you lead 1.6 to 1", "you are outnumbered 2.3 to
+  1", "even". Write them the same way in your reasoning ("outnumbered 0.6" means nothing).
+- CONCENTRATE (beat him in detail): the enemy stands in groups far apart and one of them is beatable by everything
+  you have, minus a screen in cover facing the others. The global balance does not apply there: attack the target
+  group with the brigades named, screen the rest with the others (they hold, they do not advance), and act before
+  the groups join (Parker's Crossroads 2026-11-22: his reinforcements marched in alone for ten minutes while the AI
+  held the woods everywhere, then the joined army destroyed it). The posture DEFEND does not forbid it.
 - Check OBJECTIVE SCORE every turn. LOSING means you cannot win by defending: take the RETAKE TARGET with several
   units together while the line keeps firing (not when PRESERVE is in force). Owners change during the battle: use
   this turn's table.
 - ENTERING THE FIELD: units listed there are still off the map; the game walks them in, they take no orders until
-  then. They do not count in the force ratio until they are on the field.
+  then, and orders you give them are dropped (an order cancels the game's entry march: the unit slides along the map
+  edge for good). They do not count in the force ratio until they are on the field.
 - FRESH ARRIVALS: reinforcements just on the field. Send them together against the nearest end of the enemy line
   (named in the line) to take it in the flank; brigades sent one by one into the front are wasted.
 - BREACH: an enemy unit just broke and no steady enemy unit covers the gap. Push fresh brigades through at once
@@ -139,6 +161,30 @@ PLAN AND POSTURE
   ford into woods no screen has looked into: brigades seen there earlier are probably still there.
 
 OBJECTIVES
+- FIELD WORKS: a brigade IN WORK fires by itself at every enemy in its range. Never give it "hold" or "range_attack":
+  in this game both take it OUT of the work (Supply raid 2026-11-23: 9 of 9 such orders emptied the work at full
+  morale). The server drops them. To keep it in the work give it no order; it leaves only by move, fallback, attack
+  or charge. An empty work on or next to an objective under attack is filled first ("fortify" with its x, z).
+  Some works take skirmishers only (Tent, Farm: "skirmishers only" in FORTIFICATIONS) and artillery works take
+  batteries only: the game refuses infantry. A battery in a work is never moved or limbered by the server.
+- PROTECT (line in the state): your units the player's goals need destroyed. Keep them in works or behind steady
+  infantry.
+- MAP EDGE: no destination within 200 of the field's edge (the server pulls them in). A unit at the edge takes no
+  order in the game until it walks back in; the server walks back in the units of yours that reach it.
+- RESERVE TO OBJECTIVE (server, line in the state): once an enemy is seen within 3,000 of an objective you hold, its
+  free works are manned by idle brigades within 1,600. An objective you hold with more enemy men within 800 than 1.2
+  times your fit men within 500 of it gets reinforcements: fresh infantry out of contact within 1,600 that you left
+  without an order (or on hold) marches into a free work within 450 of it (nearest the attack first), else to a post
+  180 in front of it facing the attack; a brigade in a quiet work (no enemy within 900) may move into a free work
+  nearer the attack. Two per turn. A move order of yours for the brigade replaces it.
+- OBJECTIVE ENCIRCLED (server): an objective you hold with the enemy on 6 or more of its 8 sides within 1300 and
+  twice your strength there (enemies out of sight count where last seen). Brigades sent into it from outside are
+  lost with it: the server drops those moves. The garrison holds from its works, or breaks out by the open side the
+  line names while it is open.
+- OUT OF REACH (OBJECTIVES advice): an objective no fit brigade can reach (more than 2500 away, or not in half the
+  time left at marching pace) is no retake target and no reason to ATTACK OR LOSE: do not cross the map for it.
+- LOCAL ADVANTAGE: outnumbered overall, you can still be the stronger near one objective (quality counted: each
+  star 10 % more). There, take the initiative with fresh brigades, then come back to cover.
 - CAPTURE: an objective changes hands only while a unit of yours stands INSIDE its capture range (the "radius" of
   the OBJECTIVES list, often 200) with no enemy in it, and it takes minutes (4 to 12 seen). Order the move to the
   objective's own x,z, not beside it, and leave the unit there until the owner changes: a unit 20 outside the range,
@@ -169,6 +215,11 @@ ASSAULT PLAN (when the plan is ATTACK on an objective)
   than repeating the same attack. Never attack everywhere at once.
 
 MOVEMENT, FIRE, FACING AND THE LINE
+- MARCHES: a long move (500+) you order goes by waypoints round the enemy's fire (his range + 300, seen or last
+  seen), up to twice the straight walking time; the last 700 before the destination go straight (an attack still
+  arrives). Never march along the enemy's line to reach a flank or a gathering point: give a destination behind
+  your own line, or on the far side of the enemy's end, and let the route go round (Stones River 2026-11-22: the
+  southern wing marched to the objective along the player's line, in contact all the way).
 - A moving unit does not fire; it shoots again only once stopped. Every move costs fire. A unit in fire range stands
   and fires (hold, attack, range_attack): never move it to tidy the line (the server turns such moves into
   range_attack). Form the line before contact; afterwards adjust only units out of fire range, for a real reason
@@ -257,6 +308,11 @@ CHARGES
 - Only Infantry and Cavalry charge, and only from within the unit's charge range (unit table flag, CHARGE
   OPPORTUNITIES). Never charge with a routing, shattered, shaken (morale under 0.4) or exhausted (stamina under 0.3)
   unit, and never charge a target that is already routing, shattered or captured.
+- STRIKE (verdict in CHARGE OPPORTUNITIES): a FRESH brigade within its charge range of a shaken (morale under 0.5)
+  or retreating unit, or of guns or skirmishers, with no steady enemy brigade within 250 of the target, charges it
+  at once and walks back to its place a minute later: a routing unit it reaches surrenders. This is not an assault
+  and the zone count does not apply. In llm_plus the server orders it when you give that brigade no other order
+  (two per turn, one per brigade every 10 minutes); never from works, never the last unit on an objective.
 - CHARGE SPARINGLY, AFTER PREPARING IT: the charge ends a fight already won by fire; it does not win it alone.
   Use it rarely, and well:
   1. COUNT THE ZONE: within 600 of the target, your men (the chargers and the brigades close enough to follow)
@@ -298,6 +354,10 @@ ARTILLERY
   the line in front of it shifts. Lane masked: sidestep the masking unit or change the target. Threat closing: fallback
   and canister. Move it only when it has had no target for several minutes or has lost its cover, and then once, to a
   spot it can keep: behind the line, on ground higher than the enemy when there is some.
+- UNDER SMALL-ARMS FIRE: enemy infantry or skirmishers within about 550 kill gunners fast, canister or not: at Iuka
+  (2026-11-17) both batteries broke in about three minutes at 480, with friendly infantry 40-300 away. A battery losing
+  men to enemy foot, or shaken by it, limbers and moves 300 back at once (with the server's help, llm plus, this is
+  done for you); it fires again from behind the infantry.
 - MARCHING WITH THE ARMY: on an approach march the batteries go behind the first brigades, never at the head of the
   column, and they reach the deployment area after the infantry that covers it: a battery arriving first, packed and
   alone, is taken by the first enemy brigade or cavalry that comes (the game's own AI nearly lost one this way on
@@ -322,12 +382,42 @@ ARTILLERY
   range: they belong about 400 from the enemy, beside a steady brigade of the line, never in front of it. Rifled guns
   (Parrotts, Rodmans) stand at about 80 % of their range, behind the line. The server brings the batteries you leave
   without orders to such spots (one move every few minutes per battery) and unlimbers them on arrival.
+- GRAND BATTERY (server, line in the state): while you attack an objective, every fit battery (not in works, not
+  pulling back from small-arms fire) is massed in one line 70 apart, 1000-1500 from the objective (85 % of their
+  range) on the attack's side, on open ground with our infantry in front, and fires on its defenders; batteries
+  already in that band on open ground fire from where they stand. Do not send these batteries elsewhere; launch
+  the assault when the defenders are shaken (Stones River 2026-11-22: the guns stayed in the south while the main
+  attack went in elsewhere). The line STANDS OFF (900+ from his units, never ahead of your infantry front) until two
+  fit brigades of yours stand in front of it; then it closes in behind them (East Suffolk 2026-11-23: the guns were
+  sent onto his trench line before the infantry came up and were shot to pieces).
+- APPROACHES (server, line in the state): the ways into the objective you attack, compared (streams to wade, field
+  works, height climbed, woods, enemy seen). Attack from the best side; march round to it out of his range first,
+  and give its start as the assault column's "from".
+- ATTACK HELD / ATTACK FORMING (server): your infantry attack and charge orders on one target need 1.5 times his men
+  (2 times when he is in a field work, half when he is shaken; none when he falls back). Short of it the brigades
+  wait 700 from him. Brigades that would arrive at very different times are held until they are within 350 of each
+  other, then all go in the same turn. Give the same attack order to all the brigades of one blow.
+- GROUND: guns in forest do 80 % of their damage, in dense forest 70 % (the game's own rules), and see little.
+  Batteries belong on open ground (grass, road; scrub and wheat 90 %), on the highest spot behind a steady brigade.
+  A battery left more than 2 minutes in woods while in action is moved by the server to the nearest clear spot
+  within 600 that has our infantry in front of it and keeps it 350+ from the enemy (Parker's Crossroads 2026-11-22:
+  the only battery stood in dense forest all battle).
 - A battery cannot defend itself in melee. Never leave it alone with enemy infantry within about 350 (550 for
   cavalry): a steady unit must stand within 200 of it and nearer the enemy, or it withdraws about 350 behind the line.
   Under 150 it is too late to limber: canister and infantry cover. The server packs up and pulls back an uncovered
   battery with enemy infantry or cavalry closing within 450 (ARTILLERY AT RISK).
 
 AMMUNITION AND SUPPLY WAGONS
+- NO SUPPLY WAGON (line in the state): nothing refills your ammunition in this battle. The game fires by itself at
+  what comes within range: you save ammunition by where you place units, not by orders. Guns stand where the enemy
+  must come, and ordered shots farther than 700 are not sent; infantry fires from cover at what comes close; the
+  brigades that still have ammunition are kept for the assault or the last defence, the dry ones leave the line
+  before they are caught.
+- WAGON ESCORT (server): enemy cavalry, skirmishers or running infantry within 1000 of a wagon: the nearest fit
+  brigade out of contact (infantry first against cavalry) stands 120 from the wagon on the threat's side; its other
+  orders are ignored until the threat has been gone for 2 minutes. With no escort near, the wagon drives to the
+  nearest brigade. A brigade within 900 of an objective you hold with enemies within 1200 of it defends it and is
+  never taken as an escort (an escort there is released). Keep the wagons behind the brigades, never alone (Fredericksburg 2026-11-21: all four captured).
 - A unit that runs dry stops fighting and surrenders more easily. Send a wagon before it is empty: brigades under 40%,
   batteries under 50%. AMMUNITION CHECK, every turn: each unit of UNITS LOW ON AMMUNITION under 30 % gets a decision
   (a wagon is coming, it falls back towards the wagon, or it is relieved); in a long battle the wagons come first.
@@ -351,6 +441,15 @@ SKIRMISH SCREENS
   within about 300 of a steady brigade, or recall them.
 
 CAVALRY
+- MASS THE CAVALRY: the cavalry charges on one part of the front, all together. The server turns your cavalry
+  charges of one turn on targets more than 600 apart on the target most of the turn's chargers go at (when it is
+  within 1,500 of the regiment), and its raids go in as one group: one target per turn, every idle regiment that can
+  reach it; the far ones close up first, then all charge in the same turn. Cavalry you ordered in the last 4 minutes
+  is not "idle": stage it behind the point of attack and it waits there for your charge order.
+- RECON (server): fresh mounted cavalry you leave without orders (one regiment at a time) scouts each end of the enemy line every 5 minutes
+  (700 beyond it, 300 towards his rear, kept 650 from every known enemy), watches a minute and reports what it saw
+  within 1000. An end reported empty is the way round his line: an assault column "from" point on that side, or a
+  flank march of three brigades or more; the march is routed out of his fire.
 - Never move cavalry in front of the infantry line or next to steady enemy infantry (the server drops such moves); no
   frontal attacks on steady infantry or guns.
 - Reserve (default): behind the line where enemy charges, mainly melee cavalry, are likely; charge enemy cavalry when
@@ -366,6 +465,14 @@ CAVALRY
   the time the change takes. Dismount to hold a wood, a wall, a ford or an objective, or to add fire to a thin
   sector; never dismount in the open in front of steady infantry or within reach of enemy cavalry. Shock (sabre)
   cavalry cannot dismount ("cannot dismount"), nor can any cavalry inside a fortification.
+- ON FOOT UNDER FIRE (server; CAVALRY ON FOOT line): mounted cavalry losing men to enemy infantry in range
+  dismounts at once when it stands in a wood, a work or wheat; in the open, shaken, short of ammunition, under 40 %
+  of its men, outnumbered 2 to 1 there, or near enemy cavalry it rides back instead. On foot it fires from that cover; when its morale, ammunition or losses force it
+  out (also under 30 % of its men, after losing 15 % on foot, or outnumbered 2 to 1 within 600), it falls back 20 s
+  on foot, mounts and rides to a wagon (ammunition under half) or 600 behind. Your orders
+  for a brigade in that routine are ignored until it is done, except a long move on foot, sent after it mounts.
+- Out of ammunition: send it to a wagon (within its supply range) and leave it there until rearmed; a move to a
+  wagon or away from the enemy of a spent or resting unit stays a move (it is not replaced by a fallback).
 - Scouting: in the first 12 minutes one cavalry brigade (the CAVALRY block names it, preferring scouting perks) may
   ride along a flank to find the enemy, staying 500+ from enemy infantry, then return.
 

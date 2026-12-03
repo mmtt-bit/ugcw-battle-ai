@@ -1,4 +1,4 @@
-UGCW BATTLE AI  -  v0.1.4-beta (unreleased, 2026-11-11)
+UGCW BATTLE AI  -  v0.1.5-beta (2026-12-02)
 An LLM that commands the AI army in Ultimate General: Civil War
 =====================================================================
 

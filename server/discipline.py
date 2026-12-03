@@ -280,9 +280,15 @@ def mark_offmap(state, terrain, margin=25.0):
             field = None
     else:
         field = None
-    if field is None and (terrain is None or not hasattr(terrain, "inside")):
-        return set()
     mine, _ = split_units(state)
+    if field is None and (terrain is None or not hasattr(terrain, "inside")):
+        # WIP21: the plugin's own flag is enough (no field, no terrain scan yet)
+        out = set()
+        for u in mine:
+            u["offmap"] = bool(u.get("offField")) and unit_status(u) not in DEAD_STATUSES
+            if u["offmap"]:
+                out.add(u["id"])
+        return out
     out = set()
     for u in mine:
         if unit_status(u) in DEAD_STATUSES:

@@ -21,12 +21,20 @@ namespace UgcwAi
         public static float ArtilleryPackDistance = 150f;
 
         // True when the unit stands on the battlefield (inside the game's world bounds).
+        // 0.1.5 WIP25 (Suffolk 2026-11-23): a unit that has stood inside the world bounds once is in the battle. When
+        // it reaches the edge later (a recon ride, a rally, a rout) it is no reinforcement walking in: it stays
+        // controllable (moves are clipped to the bounds by ClipWithWorldBounds). Before, Hays - 1st BDE stood at
+        // x = -300 for 80 minutes and four brigades at the southern edge took no order while they were shot down.
+        private static readonly HashSet<uint> seenInBounds = new HashSet<uint>();
         public static bool OnField(GOAP.UnitModel u)
         {
             try
             {
                 Vector2 p = u.PositionV2;
-                return TerrainController.instance == null || TerrainController.instance.InWorldBounds(new Vector3(p.x, 0f, p.y));
+                bool inside = TerrainController.instance == null
+                              || TerrainController.instance.InWorldBounds(new Vector3(p.x, 0f, p.y));
+                if (inside) { seenInBounds.Add(u.id); return true; }
+                return seenInBounds.Contains(u.id);
             }
             catch (Exception) { return true; }
         }

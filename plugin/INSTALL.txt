@@ -1,4 +1,4 @@
-UGCW BATTLE AI v0.1.4-beta - BUILDING THE PLUGIN INTO THE GAME DLL (dnSpy)
+UGCW BATTLE AI v0.1.5-beta - BUILDING THE PLUGIN INTO THE GAME DLL (dnSpy)
 ===========================================================================
 You need: dnSpy (https://github.com/dnSpy/dnSpy, the 64-bit .NET build), and the Mono build of Ultimate General: Civil War
 (Unity 5.4.4). The plugin is 12 C# classes in the "UgcwAi" namespace plus ONE line added to a game method.
@@ -35,6 +35,13 @@ It is adapted from the rome-battle-ai plugin by Cegli865. The game's original As
    "Game connected" and "Terrain received". (The unit list "[UgcwAi] units=... playerSide=..." was written every
    2 seconds before 0.1.4; it is now written once, when F9 is pressed.)
    Keys in battle: F6 shows or hides the AI's reasoning panel, F8 pauses, F9 takes the AI's units away from the game's AI.
+
+UPGRADING A 0.1.4-beta DLL TO 0.1.5-beta: two classes (independent of each other): right-click the class >
+Edit Class (C#), replace the whole text with the matching file, Compile:
+      Orders, Commands
+then File > Save Module. Orders: a hold or range_attack order to a brigade in a field work is ignored (it would
+take the brigade out of its work). Commands: a unit that once stood inside the map stays controllable at the map
+edge. Check the game log: "[UgcwAi] hold <id> ignored: already holding a field work".
 
 UPGRADING A 0.1.3-beta DLL TO 0.1.4-beta: only four classes changed. For each, in this order, right-click the class >
 Edit Class (C#), replace the whole text with the matching file, Compile:
