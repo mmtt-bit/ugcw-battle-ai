@@ -23,6 +23,22 @@ Reinforcer.step(), llm_plus and full mode, after the model's orders:
            infantry, a post `post_offset` from the objective on the threat's side, `spacing` from our units
 At most `max_per_turn` reserves per turn, each brigade once per `cooldown_s`; it is not sent again while it walks
 there. Prompt line RESERVE TO OBJECTIVE so the model knows (its own move order for the brigade wins).
+
+WIP27 (Chancellorsville 2026-12-03, Marc: "I concentrated on one objective with a local superiority; the AI did not
+try to reinforce it"). Measured on battle-20261203-101740.jsonl: Orange Plank Road went from 7,056 against 6,649
+(23 min) to 2,549 against 11,703 (97 min, lost), while 6,300 to 8,500 men stood at the quiet Turnpike and 12 to 16
+fresh brigades (18,000 to 25,000 men) were more than 1,200 from any enemy seen. The model sent Jackson's corps to
+Plank Road at 81-88 min, then cancelled at 93 min ("do not feed a losing sector"); the reserves above never moved,
+because the model's move orders kept them "not free" and the nearest stood more than 1,600 away.
+  mass relief   an objective we hold with enemy men at least `mass_ratio` times ours within `threat_radius`: the
+                `mass_min`..`mass_group` nearest fresh brigades within `mass_distance` (not the garrison of another
+                objective we hold, not in contact) go together, the same turn, even when the model gave them a move
+                or hold; never fewer than `mass_min` (no piecemeal)
+  commitment    for `commit_s` the model's move or hold orders for them are dropped while they walk, and after
+                arrival a move taking them farther than `commit_leash` from the objective; released when the
+                objective is lost, the brigade is no longer fit, or the model gives it a combat order (attack,
+                range_attack, charge, fortify)
+  idle_lines    IDLE FRESH BRIGADES: fresh infantry more than `idle_radius` from any enemy seen, every turn.
 """
 import math
 
@@ -52,7 +68,19 @@ DEFAULT_REINFORCE = {
     # an enemy is seen within garrison_radius of an objective we hold, its free works are manned (works only: no
     # post in front, no move from a quiet work).
     "garrison_radius": 3000.0,
+    # WIP27: mass relief of an objective outnumbered 3 to 1, committed for 10 minutes; idle report
+    "mass_ratio": 3.0,
+    "mass_distance": 3500.0,
+    "mass_min": 2,
+    "mass_group": 4,
+    "commit_s": 600.0,
+    "commit_leash": 700.0,
+    "idle_radius": 1200.0,
+    "idle_morale": 0.8,
+    "idle_min": 2,
 }
+
+COMBAT_CMDS = ("attack", "range_attack", "charge", "fortify")
 
 FOE_KINDS = ("Infantry", "Cavalry", "Skirmish")
 
@@ -65,13 +93,44 @@ def _alive(units):
     return [u for u in units if unit_status(u) not in DEAD_STATUSES and not u.get("offmap")]
 
 
+def idle_lines(state, cfg=None):
+    """WIP27: fresh infantry standing far from every enemy seen. At 97 min on Chancellorsville: 16 brigades, 24,900
+    men, while Plank Road fell 4 to 1; nothing in the prompt put that number in front of the model."""
+    c = {**DEFAULT_REINFORCE, **(cfg or {})}
+    if not c["enabled"]:
+        return []
+    mine, foes = split_units(state)
+    mine, foes = _alive(mine), [e for e in _alive(foes) if e.get("kind") != "Supply"]
+    if not foes:
+        return []
+    rows = []
+    for u in mine:
+        mx = float(u.get("maxHp") or u.get("hp") or 1.0)
+        if (u.get("kind") != "Infantry" or unit_status(u) != "" or float(u.get("morale", 0)) < c["idle_morale"]
+                or float(u.get("hp", 0)) < c["fresh_strength"] * mx):
+            continue
+        near = min(_d(u, e) for e in foes)
+        if near > c["idle_radius"]:
+            rows.append((near, u))
+    if len(rows) < int(c["idle_min"]):
+        return []
+    rows.sort(key=lambda r: r[0])
+    men = sum(float(u.get("hp", 0)) for _, u in rows)
+    names = ", ".join(f"#{u['id']} {u['name']} ({float(u.get('hp', 0)):.0f})" for _, u in rows[:10])
+    return [f"IDLE FRESH BRIGADES: {len(rows)} brigades, {men:.0f} men, more than {c['idle_radius']:.0f} from any "
+            f"enemy seen: {names}" + (" ..." if len(rows) > 10 else "") + ". Men who do not fight do not count: give "
+            "them a task this turn (a threatened objective, the place WHAT CHANGES THE RESULT names, a reserve close "
+            "behind the line), several together."]
+
+
 class Reinforcer:
     def __init__(self, cfg=None):
         self.cfg = {**DEFAULT_REINFORCE, **(cfg or {})}
         self.reset()
 
     def reset(self):
-        self.sent = {}          # unit id -> {"t", "x", "z", "objective"}
+        self.sent = {}          # unit id -> {"t", "x", "z", "objective"} (+ "mass", "arrived": WIP27)
+        self._stats = None
         self.clock = {}         # unit id -> time of the last send
         self.last_lines = []
 
@@ -148,10 +207,62 @@ class Reinforcer:
                 return px, pz
         return float(ob["x"]) + dx * c["post_offset"], float(ob["z"]) + dz * c["post_offset"]
 
+    def _mass(self, state, mine, foes, threats, by_order, busy, drop, new, taken_spots, now, stats):
+        """WIP27: two to four fresh brigades together to an objective we hold outnumbered `mass_ratio` to 1."""
+        c = self.cfg
+        rows = []
+        side = mine[0]["side"]
+        ours = [ob for ob in state.get("objectives") or [] if ob.get("side") == side and "x" in ob]
+        for th in threats:
+            ob = th["objective"]
+            if th["garrison"] or th["enemy"] < c["mass_ratio"] * max(th["own"], 1.0):
+                continue
+            if any(r.get("mass") and not r.get("arrived") and r.get("objective") == ob.get("name")
+                   for r in self.sent.values()):
+                continue                 # a relief is already on its way: one group at a time, judged on arrival
+            cands = []
+            for u in mine:
+                if u["id"] in busy or u["id"] in drop or not self._fresh(u, foes):
+                    continue
+                o = by_order.get(u["id"])
+                if o is not None and o.get("cmd") not in ("move", "hold"):
+                    continue             # the model gave it a fight: leave it
+                d = _d(u, ob)
+                if d <= c["defence_radius"] or d > c["mass_distance"]:
+                    continue
+                if any(_d(u, other) <= c["defence_radius"] for other in ours if other is not ob):
+                    continue             # the garrison of another objective stays
+                cands.append((d, u))
+            cands.sort(key=lambda r: r[0])
+            group = [u for _, u in cands[:int(c["mass_group"])]]
+            if len(group) < int(c["mass_min"]):
+                continue                 # never one brigade alone into a 3 to 1 fight
+            names = []
+            for u in group:
+                tx, tz = self._post(ob, th["centre"], mine, taken_spots)
+                taken_spots.append({"x": tx, "z": tz})
+                new.append({"cmd": "move", "id": u["id"], "x": round(tx, 1), "z": round(tz, 1),
+                            "fx": round(th["centre"][0], 1), "fz": round(th["centre"][1], 1), "auto": True,
+                            "reinforce": True})
+                if u["id"] in by_order:
+                    drop.add(u["id"])
+                self.sent[u["id"]] = {"t": now, "x": tx, "z": tz, "objective": ob.get("name"), "mass": True}
+                self.clock[u["id"]] = now
+                busy.add(u["id"])
+                names.append(f"#{u['id']} {u['name']}")
+            if stats is not None:
+                k = "mass reliefs sent to an objective outnumbered 3 to 1"
+                stats[k] = stats.get(k, 0) + 1
+            rows.append(f"MASS RELIEF of {ob.get('name')} ({th['own']:.0f} of ours vs {th['enemy']:.0f} enemy men "
+                        f"within {c['threat_radius']:.0f}): " + ", ".join(names) + " go together, committed for "
+                        f"{c['commit_s'] / 60:.0f} min")
+        return rows
+
     def step(self, state, orders, busy=(), stats=None):
         """Returns (ids whose order is replaced, new orders)."""
         c = self.cfg
         self.last_lines = []
+        self._stats = stats
         if not c["enabled"]:
             return set(), []
         now = float(state.get("time", 0.0))
@@ -163,9 +274,31 @@ class Reinforcer:
         # walks under way: kept until arrival, an order from the model or another module (a "hold" is dropped: it
         # would stop the walk), or the brigade not fit any more. A brigade that left a quiet work for a free one
         # gets its "fortify" when it is near (the plugin refuses it to a brigade still in a work).
+        held = {ob.get("name"): ob for ob in state.get("objectives") or []}
+        side = next((u["side"] for u in mine), None)
         for uid, rec in list(self.sent.items()):
             u = by_id.get(uid)
             o = by_order.get(uid)
+            if rec.get("mass"):
+                # WIP27: a committed relief. The model's move / hold orders do not take it away before it is there,
+                # nor away from the objective after; a combat order, the objective lost or the time up release it.
+                ob = held.get(rec["objective"])
+                if (u is None or unit_status(u) != "" or float(u.get("morale", 0)) < c["fit_morale"]
+                        or ob is None or ob.get("side") != side or now - rec["t"] > c["commit_s"]
+                        or (o is not None and o.get("cmd") in COMBAT_CMDS and not o.get("reinforce"))):
+                    self.sent.pop(uid)
+                    continue
+                if not rec.get("arrived") and _d(u, rec) <= c["arrive"]:
+                    rec["arrived"] = True
+                if o is not None and not o.get("reinforce") and o.get("cmd") in ("move", "hold"):
+                    away = (o.get("cmd") == "move" and "x" in o
+                            and _d({"x": o["x"], "z": o["z"]}, ob) > c["commit_leash"])
+                    if not rec.get("arrived") or away:
+                        drop.add(uid)
+                        if self._stats is not None:
+                            k = "orders of the model dropped for a committed mass relief"
+                            self._stats[k] = self._stats.get(k, 0) + 1
+                continue
             if o is not None and o.get("cmd") == "hold" and not o.get("reinforce"):
                 drop.add(uid)
                 o = None
@@ -189,6 +322,8 @@ class Reinforcer:
             return drop, new
         busy = set(busy) | set(self.sent)
         taken_spots += [{"x": rec["x"], "z": rec["z"]} for rec in self.sent.values()]   # works already claimed
+        rows += self._mass(state, mine, foes, threats, by_order, busy, drop, new, taken_spots, now, stats)
+        busy |= set(self.sent)
         n_fresh = n_quiet = 0
 
         def free_order(u):
@@ -264,13 +399,21 @@ class Reinforcer:
                          2: "skirmish screens sent into a free screen work at a threatened objective"}[kind]
                     stats[k] = stats.get(k, 0) + 1
         for uid, rec in self.sent.items():
-            if uid in by_id and not any(r.startswith(f"#{uid} ") for r in rows):
-                rows.append(f"#{uid} {by_id[uid]['name']} still marching to {rec['x']:.0f},{rec['z']:.0f} "
-                            f"({rec['objective']})")
+            if uid in by_id and not any(r.startswith(f"#{uid} ") or f"#{uid} " in r for r in rows):
+                if rec.get("mass"):
+                    left = max(0.0, c["commit_s"] - (now - rec["t"])) / 60
+                    rows.append(f"#{uid} {by_id[uid]['name']} committed to {rec['objective']} "
+                                + ("(arrived" if rec.get("arrived") else f"(marching to {rec['x']:.0f},{rec['z']:.0f}")
+                                + f", {left:.0f} min left)")
+                else:
+                    rows.append(f"#{uid} {by_id[uid]['name']} still marching to {rec['x']:.0f},{rec['z']:.0f} "
+                                f"({rec['objective']})")
         if rows:
             self.last_lines = ["RESERVE TO OBJECTIVE (server: the free works of an objective you hold are manned once "
                                "the enemy is in sight, and reserves come when more men attack it than defend it; a "
-                               "move order of yours for these brigades replaces this): "
+                               "move order of yours for these brigades replaces this, except a MASS RELIEF: those "
+                               "brigades are committed, your move or hold orders for them are ignored until the time "
+                               "is up or the objective falls; attack, charge or fortify orders still go through): "
                                + "; ".join(rows) + "."]
         if new:
             print("  Reinforce: " + "; ".join(rows[:len(new)]))

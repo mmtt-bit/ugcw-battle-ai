@@ -977,13 +977,21 @@
     "quiet_radius": 900.0,
     "work_reach": 450.0,
     "max_per_turn": 2,
-    "cooldown_s": 300.0
+    "cooldown_s": 300.0,
+    "mass_ratio": 3.0,
+    "mass_distance": 3500.0,
+    "mass_min": 2,
+    "mass_group": 4,
+    "commit_s": 600.0,
+    "commit_leash": 700.0,
+    "idle_radius": 1200.0
   },
   "temperament": {
     "enabled": true,
     "random_range": [0.2, 0.9],
     "budget": [0.2, 0.33, 0.5],
     "reckless_from": 0.7,
-    "careful_under": 0.4
+    "careful_under": 0.4,
+    "careful_strike_ratio": 1.5
   }
 }

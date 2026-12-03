@@ -783,3 +783,24 @@ compared), `step` 50, `works_reach` 250, `enemy_reach` 450.
 `ratio` 1.5 / `ratio_works` 2.0 (men needed against the target, halved when his morale is under `shaken` 0.5),
 `cluster` 300 (targets this close are one attack), `spread` 350 / `sync_timeout_s` 180 (arrivals kept together),
 `wait_distance` 700 (where held brigades wait), `held_timeout_s` 240 (a held attack lapses).
+
+## WIP27 additions (2026-12-03, Chancellorsville-Wilderness)
+
+### `reinforce` (mass relief, commitment, idle report)
+| Key | Default | Meaning |
+|---|---|---|
+| `mass_ratio` | 3.0 | An objective we hold with enemy men within `threat_radius` at least 3 times our fit men within `defence_radius` gets a MASS RELIEF. |
+| `mass_distance` | 3500 | Fresh infantry out of contact within 3500 can be sent, even when the model gave it a move or hold; never the garrison of another objective we hold (within `defence_radius` of it). |
+| `mass_min` / `mass_group` | 2 / 4 | At least 2 brigades together, else none (no piecemeal); at most the 4 nearest. One group at a time per objective. |
+| `commit_s` | 600 | The relief is committed for 10 minutes: the model's move or hold orders for it are dropped while it walks. Released by a combat order of the model (attack, range_attack, charge, fortify), the objective lost or the brigade unfit. |
+| `commit_leash` | 700 | After arrival, a model move taking the brigade more than 700 from the objective is dropped until `commit_s` is up. |
+| `idle_radius` / `idle_morale` / `idle_min` | 1200 / 0.8 / 2 | IDLE FRESH BRIGADES line: fresh infantry more than 1200 from any enemy seen, shown from 2 brigades. |
+
+### `temperament.careful_strike_ratio` (temperament.py)
+1.5: a careful general leading by this much overall (FORCE BALANCE), with the loss budget not spent, gets "YOU HAVE
+THE NUMBERS NOW" in the COMMANDER'S TEMPERAMENT line: strike with the mass where it changes the result.
+
+### WHAT CHANGES THE RESULT (goals.py, every mode)
+Under MISSION GOALS: for every goal, the AI's result if that goal alone changed, with the margin it leaves, and for a
+casualty goal the enemy losses still to inflict. An entry with no goal (usually Defeat) is shown as the game's result
+by default instead of "(empty)".

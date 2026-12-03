@@ -229,7 +229,9 @@ Reply with ONE JSON object and nothing else (no markdown, no code fences):
 
 READING THE STATE (what the blocks of each turn mean)
 - MISSION GOALS: the human player's goals read from the game. What makes the player win is what you must PREVENT.
+- WHAT CHANGES THE RESULT: for each goal, your result if it alone changed (worked out by the server: trust it).
 - STRATEGIC PLAN: computed from those goals; its AMBITION (ATTACK, DEFEND, TRADE) decides attack or defend.
+- IDLE FRESH BRIGADES: fresh infantry far from every enemy seen: men who do not fight yet; give them a task.
 - OBJECTIVE SCORE: objectives held now; the battle is won by holding more objectives, not by killing.
 - ASSAULT PLAN: your orders must serve it; the server drives the ASSAULT GROUP, but a member whose line of fire is
   blocked ("lane blocked") is not fighting: sidestep it or move the unit in its way; correct the line around it. FIXING FIRE targets are for the

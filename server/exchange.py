@@ -246,8 +246,10 @@ def exchange_lines(state, terrain, tracker):
                          f"{SHORT.get(ge, ge)} ({fe:.2f}): you lose about {ratio:.1f} to 1 at equal fire{tail}")
     losing = tracker.losing_sectors()[:3]
     if losing:
-        lines.append("LOSING SECTORS (last 10 min; enemy losses counted only when seen): do not feed brigades into "
-                     "them, fall back to the cover behind; the server sends no replacement or reserve there:")
+        lines.append("LOSING SECTORS (last 10 min; enemy losses counted only when seen): do not feed single "
+                     "brigades into them, fall back to the cover behind; the server sends no replacement or reserve "
+                     "there. Not feeding: two or more fresh brigades arriving together to stop an objective you hold "
+                     "from falling (MASS RELIEF):")
         for s, own, en in losing:
             cx, cz = tracker.centre(s)
             here = [u for u in mine if tracker.sector(u["x"], u["z"]) == s and u["kind"] == "Infantry"]

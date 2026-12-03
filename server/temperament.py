@@ -21,6 +21,10 @@ DEFAULT_TEMPERAMENT = {
     "budget": [0.2, 0.33, 0.5],     # share of the army's men accepted lost at aggressiveness 0, 0.5 and 1
     "reckless_from": 0.7,           # at or above: the budget does not stop new assaults
     "careful_under": 0.4,
+    # WIP27 (Chancellorsville 2026-12-03): a careful general (0.29) stood with 36,000 men against 19,000 seen for the
+    # last 25 minutes, losses 16-18 % for a budget of 28 %, and let Plank Road fall. At this overall lead, with the
+    # budget not spent, careful no longer means waiting: the line says to strike with the numbers.
+    "careful_strike_ratio": 1.5,
 }
 
 
@@ -64,7 +68,8 @@ def spent(a, lost_share, cfg=None):
     return a < float(cfg["reckless_from"]) and lost_share >= budget(a, cfg)
 
 
-def temperament_lines(a, lost_share, cfg=None):
+def temperament_lines(a, lost_share, cfg=None, overall=None):
+    """`overall`: our strength over the enemy's seen (FORCE BALANCE), or None when unknown."""
     cfg = {**DEFAULT_TEMPERAMENT, **(cfg or {})}
     if not cfg["enabled"]:
         return []
@@ -84,7 +89,14 @@ def temperament_lines(a, lost_share, cfg=None):
                 "campaign goes on). Attack only with a clear local superiority (CONCENTRATE, LOCAL ADVANTAGE, 1.5 to 1 "
                 "or more where you strike) and after the guns have shaken the defenders; cancel an assault that costs "
                 "more than twice the enemy's losses, and never relaunch on the same objective from the same side "
-                "without new forces. Hold good ground otherwise.")
+                "without new forces. Hold good ground otherwise. Careful is not passive: the army comes first means "
+                "no costly attack at even odds, not fresh brigades left standing while the enemy takes an objective.")
+        if (overall is not None and overall >= float(cfg["careful_strike_ratio"]) and lost_share < b):
+            body += (f" YOU HAVE THE NUMBERS NOW (you lead {overall:.1f} to 1, budget not spent): this is the clear "
+                     "superiority a careful general waits for, so use it this turn. Mass the fresh brigades (IDLE FRESH "
+                     "BRIGADES) and the guns on the place WHAT CHANGES THE RESULT names, or on the enemy group you "
+                     "outnumber most (LOCAL ADVANTAGE); keep a garrison on every objective you hold; strike together, "
+                     "not one by one. A careful general wins by fighting where he is strongest, not by not fighting.")
     else:
         body = ("Take the objective when the odds where you strike are at least even (CONCENTRATE, LOCAL ADVANTAGE, the "
                 "grand battery firing first); one decisive, prepared assault, not five small ones. Cancel it when it "
