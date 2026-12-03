@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased
+
+### WIP27 (2026-12-03, Chancellorsville-Wilderness: use the reinforcements, strike with the numbers)
+Server and texts (no plugin change). Marc's report on the first day of Chancellorsville-Wilderness (the South holds
+Orange Turnpike and Orange Plank Road; draw by the goals, 9,025 of 49,238 lost against 4,476 seen): losses were even
+at first, then he concentrated on one objective with a local superiority and the AI did not reinforce it; at the end
+the AI had a large numerical advantage and stayed on the defensive. Measured on battle-20261203-101740.jsonl:
+- Plank Road (within 1,000): 7,056 against 6,649 at 23 min, 5,274 against 11,800 at 57, 2,549 against 11,703 at 97
+  (lost); the quiet Turnpike 6,904 against 3,020 at 91 and 14,130 against 4,362 at the end. From 90 min the AI led
+  1.8 to 2.2 to 1 (36,000 against 19,000 seen), with 12 to 16 fresh brigades (18,000 to 25,000 men) more than
+  1,200 from any enemy.
+- The prompt said "Posture: ATTACK" and "DEFEND: threatened, reinforce it now" at Plank Road; the model sent
+  Jackson's corps there at 81-88 min and called it back at 93 ("do not feed a losing sector"). The general drawn
+  was careful (0.29), losses 16-18 % for a budget of 28 %.
+- The model read the AND/OR goals three ways in 20 minutes: "the player needs all three objectives" (93),
+  "retaking Plank Road would not change that" (97), "no set of goals gives us a victory" (112, from the empty
+  Defeat entry). Turning the casualty count round would have won.
+- The reserves never moved: the model's move orders kept them "not free" for reinforce.py, and the nearest stood
+  more than 1,600 from Plank Road.
+
+Changes:
+- goals.py: WHAT CHANGES THE RESULT under MISSION GOALS (every mode; llm_plus has no STRATEGIC PLAN): the AI's result
+  if each goal alone changed, the margin a goal gives, and for a casualty goal the enemy losses still to inflict. An
+  entry with no goal is shown as the game's result by default instead of "(empty)".
+- temperament.py: a careful general is not a passive one; leading 1.5 to 1 or more overall with the budget not
+  spent, the line says YOU HAVE THE NUMBERS NOW and to strike with the mass (`careful_strike_ratio`).
+- reinforce.py: MASS RELIEF of an objective we hold outnumbered 3 to 1: the 2 to 4 nearest fresh brigades within
+  3,500 go together (never one alone, never another objective's garrison), even against the model's move or hold;
+  committed for 10 minutes (the model's move or hold orders are dropped on the way, a move more than 700 away after
+  arrival; a combat order, the objective lost or a broken brigade release it). IDLE FRESH BRIGADES line every turn.
+- exchange.py, game_rules.md: LOSING SECTORS bans brigades fed one at a time, not two or more fresh brigades arriving
+  together to stop an objective falling. game_rules.md (WHAT CHANGES THE RESULT, IDLE FRESH BRIGADES, MASS RELIEF,
+  careful temperament), strategy.md (DEFENCE: an objective is defended to the end while another is quiet; defending
+  is not waiting; CHAINED BATTLES: least cost is not idle brigades; lesson), prompting.py (READING THE STATE),
+  config.json and docs/configuration.md; previous texts in server/old/*.2026-12-03.md.
+- Replayed (open loop) on the Chancellorsville log: 0 errors, 123 states, 31 calls; mass reliefs of Plank Road at
+  79 min (Ramseur, Colquitt) and 89.5 min (Iverson, Colquitt, Ramseur, Doles); the 93-min call-back of Iverson and
+  Colquitt dropped; WHAT CHANGES THE RESULT: "turn the casualty count round -> you WIN; take Chancellor farm -> you
+  WIN"; IDLE FRESH BRIGADES: 15 brigades, 23,202 men at 93 min.
+- Tests: 290 pass (+14 in tests/test_wip27.py).
+
 ## 0.1.5-beta (2026-12-02)
 
 Nine work-in-progress builds (WIP18 to WIP26), each made after a recorded battle: Perryville, Iuka, Fredericksburg,

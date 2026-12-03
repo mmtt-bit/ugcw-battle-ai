@@ -223,6 +223,12 @@ WHEN DEFENDING (AMBITION DEFEND)
 - Defend the ground that commands the objective, with one unit on the point itself. Use fortifications and woods.
   Let the enemy cross the open ground into your fire; holding and firing for many turns is the job here.
 - The whole line fights. A defence where one brigade trades fire and three watch is a defence of one brigade.
+- An objective is defended to the end while another is quiet: when one objective you hold is outnumbered 3 to 1 or
+  worse and another has no enemy within 800, move at least two fresh brigades together from the quiet one the same
+  turn, and do not call them back on the way. Arriving reinforcements go where the enemy concentrates, not to the
+  objective that is already safe.
+- Defending is not waiting. When reinforcements give you the numbers (FORCE BALANCE 1.5 to 1 or more), the defence
+  becomes a counter-attack: the enemy who concentrated on one objective has thinned the rest of his line.
 
 DEFENCE IN DEPTH
 - Two echelons. The first line holds the ground and fires. Behind it, a reserve of one or two fresh brigades (and
@@ -254,9 +260,18 @@ WHEN OUTNUMBERED OR LOSING
 CHAINED BATTLES (several phases on several maps)
 - The battle is decided at the end of the LAST phase, with the losses of every phase: men lost in an early phase are
   missing in the decisive one. In an early phase hold the ground at the least cost (works, woods, short lines), give
-  up a position rather than a brigade, and never spend brigades for kills.
+  up a position rather than a brigade, and never spend brigades for kills. Least cost means the best exchange,
+  not idle brigades: a superiority used in a fight in your favour costs less than an objective given up.
 
 LESSONS FROM RECORDED BATTLES
+- 2026-12-03, Chancellorsville-Wilderness, first day (South defends Orange Turnpike and Orange Plank Road; draw by the
+  goals, 9,025 of 49,238 lost against 4,476 seen): even at first (7,056 against 6,649 at Plank Road at 23 min), then
+  the player concentrated on Plank Road (2,549 against 11,703 at 97 min, lost) while 6,300-8,500 men stood at the
+  quiet Turnpike and 12 to 16 fresh brigades (18,000-25,000 men) were more than 1,200 from any enemy. From 90 min we
+  led 1.8 to 2.2 to 1 and did not counter-attack: Jackson's corps was sent to Plank Road at 81-88 min and called
+  back at 93 ("do not feed a losing sector"), and the careful general kept "a draw that keeps the army". Turning
+  the casualty count round would have won the battle. Use the reinforcements where the enemy concentrates, and
+  when they give you the numbers, strike.
 - 2026-11-23, East Suffolk (attack the objective the player holds behind a stream, on a ridge, with field works;
   defeat, 17,067 of 17,284 lost against 2,383 seen): the grand battery was sent at 4 min to 1,000 from the
   objective, onto his trench line, before the infantry (for 20 minutes 7 of 9 batteries were our units nearest the

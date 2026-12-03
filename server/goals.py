@@ -14,6 +14,7 @@ AI_RESULT = {"victory": "defeat", "draw": "draw", "defeat": "victory"}
 AI_WORDS = {"victory": "THE PLAYER WINS (you lose)", "draw": "THE PLAYER GETS A DRAW (you draw)",
             "defeat": "THE PLAYER LOSES (you win)"}
 PLAYER_VERB = {"victory": "WIN", "draw": "DRAW", "defeat": "LOSE"}
+AI_VERB = {"victory": "LOSE", "draw": "DRAW", "defeat": "WIN"}       # the AI's result, by the player's result
 CONDITIONS = {"MoreOrEquals": ">=", "LessOrEquals": "<=", "More": ">", "Less": "<",
               "Equals": "=", "NotEqual": "!="}
 
@@ -70,23 +71,138 @@ def _set_text(entry):
     return " | ".join(parts) or "(empty)"
 
 
+def _empty(entry):
+    return not _goals(entry, "or") and not _goals(entry, "and")
+
+
+def default_result(goals):
+    """WIP27: the result of an entry with no goal at all (usually "Defeat", listed last): the game's result when no
+    other entry is met. None when the mission has no such entry."""
+    for e in goals or []:
+        if isinstance(e, dict) and _empty(e) and str(e.get("result", "")).lower() in PLAYER_VERB:
+            return str(e.get("result")).lower()
+    return None
+
+
 def goals_lines(goals):
     """Prompt lines: the briefing goals inverted for the AI, with their state right now."""
     entries = [e for e in (goals or []) if isinstance(e, dict)]
     if not entries:
         return []
+    default = default_result(entries)
     lines = ["MISSION GOALS (the player's goals: PREVENT them):"]
     for result in ("victory", "draw", "defeat"):
         group = [e for e in entries if str(e.get("result", "")).lower() == result]
         if not group:
             continue
+        if result == default and all(_empty(e) for e in group):
+            # WIP27 (Chancellorsville 2026-12-03): "THE PLAYER LOSES (you win) if any of these sets is met: (empty)"
+            # was read as "nothing makes him lose" ("no set of goals gives us a victory", 112 min) while the
+            # player's draw hung on a casualty condition the AI could still turn round.
+            lines.append(f"- {AI_WORDS[result]} when NONE of the sets above is met (this entry has no goal: it is "
+                         "the game's result by default).")
+            continue
         lines.append(f"- {AI_WORDS[result]} if any of these sets is met:")
         for e in group:
             lines.append("    * " + _set_text(e) + ("   <- MET NOW" if entry_met(e) else ""))
-    now = player_result(entries)
+    now = player_result(entries) or default
     lines.append("  Right now: " + (
-        f"the goals say the player would {PLAYER_VERB.get(now, now)} the battle." if now else
-        "no set is met yet. Keep it that way for the player and work towards your own."))
+        f"the goals say the player would {PLAYER_VERB.get(now, now)} the battle"
+        + (" (no set met: the default result)." if now == default and not player_result(entries) else ".")
+        if now else "no set is met yet. Keep it that way for the player and work towards your own."))
+    return lines
+
+
+def _result_under(entries, assign, default):
+    for e in entries:
+        if not _empty(e) and _entry_met_under(e, assign):
+            return str(e.get("result", "")).lower() or None
+    return default
+
+
+def _ratio_gap(atom, own_loss, foe_loss):
+    """Enemy casualties still to inflict (seen) before a KillRatio goal the player meets stops being met, or None.
+    The goal reads from the player's side: casualties he inflicts (our losses) over those he takes (his losses)."""
+    try:
+        r = float(atom.get("ratio"))
+    except (TypeError, ValueError):
+        return None
+    if r <= 0 or str(atom.get("condition")) not in ("More", "MoreOrEquals"):
+        return None
+    return max(0.0, own_loss / r - foe_loss)
+
+
+def result_lines(goals, objectives=None, own_loss=0.0, foe_loss=0.0, ai_side=None):
+    """WIP27 (Chancellorsville 2026-12-03, Marc): "the AI had a large numerical advantage at the end and did not use it
+    to counter-attack". With 36,000 men against 19,000 seen it concluded in turn that "the player needs all three
+    objectives to win" (93 min), that "retaking Plank Road would not change that" (97 min) and that "no set of goals
+    gives us a victory" (112 min): three readings of the same AND/OR block, the last two wrong (the player's draw
+    needed the casualty condition, and an empty Defeat entry is the default). The server works it out: for each
+    goal, the result if it alone changed. Every mode (llm_plus has no STRATEGIC PLAN)."""
+    entries = [e for e in (goals or []) if isinstance(e, dict)]
+    if not entries:
+        return []
+    atoms = atoms_of(entries)
+    if not atoms or len(atoms) > 12:
+        return []
+    default = default_result(entries)
+    base = {k: a["state"] for k, a in atoms.items()}
+    now = _result_under(entries, base, default)
+    if now is None:
+        return []
+    rank = {"defeat": 2, "draw": 1, "victory": 0}          # better for the AI first (player's result)
+    gains, losses_, same = [], [], []
+    for k, a in sorted(atoms.items(), key=lambda t: str(t[0])):
+        flip = dict(base)
+        flip[k] = not a["state"]
+        res = _result_under(entries, flip, default)
+        if res is None:
+            continue
+        if a["kind"] == "cap":
+            name = a["text"].replace("Hold ", "").strip()
+            obj = _objective_for(name, objectives) if objectives else None
+            if a["state"]:
+                held = obj is not None and ai_side and obj.get("side") == ai_side
+                act = f"take {name}" + (" (you hold it now, the goal state lags)" if held else "")
+            else:
+                act = f"let the player take {name}"
+        else:
+            if a["state"]:
+                gap = _ratio_gap(a, own_loss, foe_loss)
+                act = (f"turn the casualty count round ({a['text']}"
+                       + (f": about {gap:.0f} more enemy casualties seen at your present losses; the enemy count only "
+                          "has what you saw, so the true gap is smaller" if gap else "") + ")")
+            else:
+                act = f"let the casualty count slip ({a['text']})"
+        row = f"{act} -> you {AI_VERB.get(res, res)}"
+        if rank.get(res, 0) > rank.get(now, 0):
+            gains.append(row)
+        elif rank.get(res, 0) < rank.get(now, 0):
+            losses_.append(row)
+        else:
+            # a goal that changes nothing alone may still be the margin: with it gone, does one more loss hurt?
+            worse_after = [k2 for k2 in atoms if k2 != k and rank.get(_result_under(
+                entries, {**flip, k2: not flip[k2]}, default), 0) < rank.get(now, 0)]
+            worse_before = [k2 for k2 in atoms if k2 != k and rank.get(_result_under(
+                entries, {**base, k2: not base[k2]}, default), 0) < rank.get(now, 0)]
+            extra = [k2 for k2 in worse_after if k2 not in worse_before]
+            back = [k2 for k2 in worse_before if k2 not in worse_after]
+            label = lambda ks: ", ".join(atoms[k2]["text"].replace("Hold ", "").strip() for k2 in ks)
+            if extra and not a["state"]:
+                act += f" (but then losing {label(extra)} as well makes it worse: it is your margin, keep it)"
+            elif back and a["state"]:
+                act += (f" (but it gives you back your margin: losing {label(back)} would then no longer make it "
+                        "worse)")
+            same.append(act)
+    lines = [f"WHAT CHANGES THE RESULT (worked out from MISSION GOALS; now you {AI_VERB.get(now, now)}):"]
+    if gains:
+        lines.append("  Better for you: " + "; ".join(gains) + ". Each of these is worth an attack when you have the men.")
+    else:
+        lines.append("  Better for you: no single goal changes it; look at two together.")
+    if losses_:
+        lines.append("  Worse for you: " + "; ".join(losses_) + ". Keep these whatever else you do.")
+    if same:
+        lines.append("  No change alone: " + "; ".join(same) + ".")
     return lines
 
 

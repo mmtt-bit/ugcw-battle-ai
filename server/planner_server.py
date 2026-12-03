@@ -54,7 +54,7 @@ from prompting import (ORDERS_SCHEMA, build_system_prompt, build_user_prompt, pa
                        sanitize, split_units, label, order_text)
 from report import (BattleReport, format_report, record, scoreboard_line, load_scoreboard)
 from assessment import write_assessment
-from goals import PLAN_DEFAULTS, goals_lines, make_plan, protect_lines
+from goals import PLAN_DEFAULTS, goals_lines, make_plan, protect_lines, result_lines
 from battery import DEFAULT_BATTERY, battery_orders, fire_retreat_orders, unpack_orders
 from cavalry import DEFAULT_CAVALRY, mass_cavalry_charges, raid_orders, ride_down_orders
 from cavalry_foot import CavalryFoot
@@ -68,6 +68,7 @@ from rotation import Rotator
 import temperament as temperament_mod      # WIP22
 from grand_battery import GrandBattery
 from recon import Recon
+import reinforce as reinforce_mod
 from reinforce import Reinforcer
 from edge import EdgeGuard
 from approaches import approach_lines
@@ -882,8 +883,12 @@ class Commander:
             lines += self.detail.step(state, objectives or [], self.stats)[0]
         lines += economy_lines(state, self.config.get("ammo_economy"))
         # WIP22: the general's temperament settles objective against losses; grand battery and recon reports
+        _mine, _foes = split_units(state)
+        _sf = situation_mod.strength(_foes)
         lines += temperament_mod.temperament_lines(temperament_mod.current(self.config), self.lost_share(),
-                                                   self.config.get("temperament"))
+                                                   self.config.get("temperament"),
+                                                   situation_mod.strength(_mine) / _sf if _sf > 0 else None)
+        lines += reinforce_mod.idle_lines(state, self.config.get("reinforce"))     # WIP27
         lines += self.grand_battery.lines() + self.recon.lines() + self.reinforcer.lines() + self.attack_mass.lines()
         # WIP26: where to attack an objective the player holds (streams, works, climbs, woods, enemy on each side)
         if not (self.plan_info and self.plan_info.get("mode") in ("DEFEND", "TRADE")):
@@ -1124,7 +1129,16 @@ class Commander:
         lines = (self.report.live_lines(None if self.goals else mission.get("casualty_goal"), self.last_objectives,
                                         None if self.goals else mission.get("player_rule"))
                  if self.report else [])
-        lines = goals_lines(self.goals) + (protect_lines(self.goals, state) if state else []) \
+        rep = self.report
+        ai_side = None
+        if state:
+            ai_side = next((u.get("side") for u in state.get("units") or []
+                            if u.get("side") and u.get("side") != state.get("playerSide")), None)
+        # WIP27: what each goal changes, worked out by the server (the model misread the AND/OR block three times)
+        lines = goals_lines(self.goals) \
+            + result_lines(self.goals, self.last_objectives or (state or {}).get("objectives"),
+                           rep.own_loss if rep else 0.0, rep.foe_loss if rep else 0.0, ai_side) \
+            + (protect_lines(self.goals, state) if state else []) \
             + (self.plan_info["lines"] if self.plan_info else []) + lines
         return lines
 

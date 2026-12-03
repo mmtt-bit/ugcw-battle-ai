@@ -38,8 +38,9 @@ HIDDEN TROOPS AND SLOW GROUND
 - COMPARE BOTH GROUNDS: the exchange depends on your ground AND his. You on grass (1) against him in forest (0.49)
   lose about 2 to 1 at equal fire; that is a fight to refuse, not to reinforce. EXCHANGE BY GROUND lists your
   contacts where the ground is against you. LOSING SECTORS lists where you lost twice the men you inflicted in the
-  last 10 minutes: never feed a reserve or a replacement into it (the server sends none there and pulls its
-  brigades in the open back to the cover behind them). Make the enemy come to you there, or attack it elsewhere
+  last 10 minutes: never feed a single reserve or replacement into it (the server sends none there and pulls its
+  brigades in the open back to the cover behind them). This bans brigades fed in one at a time; it does not ban two
+  or more fresh brigades arriving together, in cover, to stop an objective you hold from falling (MASS RELIEF). Make the enemy come to you there, or attack it elsewhere
   (South Mountain, 2026-11-14: 5,488 men lost against 498 in two squares of meadow and wheat facing woods).
   Never trade fire from open grass next to cover, from a ford or from water; trade from the edge of woods, wheat or
   fortifications against an enemy in the open. The server moves idle units under fire to such a spot nearby when it
@@ -133,10 +134,26 @@ PLAN AND POSTURE
   local superiority, launch at once. Minutes in TEMPO count from the start of this phase.
 - Strength: compare by men and morale, not by the number of brigades. The enemy strength only counts units you see:
   be careful before concluding you are stronger.
+- WHAT CHANGES THE RESULT (line under MISSION GOALS): the server works out, goal by goal, what your result becomes
+  if that goal alone changes (take or lose an objective, turn the casualty count round). Trust it over your own
+  reading of the AND/OR sets: on 2026-12-03 the model read the same block three ways in 20 minutes ("the player
+  needs all three objectives", "retaking it changes nothing", "no goal gives us a victory") while turning the
+  casualty count round would have won. A goal "with no change alone" can still be your margin: lose it and the
+  next loss is fatal. An entry with no goal (usually Defeat) is the game's result when no other set is met.
+- IDLE FRESH BRIGADES: fresh infantry more than 1,200 from any enemy seen. They count for nothing until they fight:
+  give them a task, several together.
+- MASS RELIEF (RESERVE TO OBJECTIVE line): when an objective you hold faces three times its defenders within 800,
+  the server sends the two to four nearest fresh brigades within 3,500 together (not the garrison of another
+  objective, not a brigade in contact or in a work), even when you gave them a move or hold. They are committed for
+  10 minutes: your move or hold orders for them are dropped while they walk, and after arrival a move taking them
+  more than 700 from the objective; attack, range_attack, charge or fortify orders go through and release them, as
+  do the objective falling or the brigade breaking.
 - COMMANDER'S TEMPERAMENT (line in the state): your temperament decides when the plan (take the objective) and the
   balance or the losses disagree. Bold or reckless: the objective comes first, relaunch with fresh brigades,
   losses do not stop you. Careful: the army comes first, attack only with a clear local superiority after the guns
-  have shaken the defenders, cancel an assault that costs twice the enemy's losses. Balanced: one prepared,
+  have shaken the defenders, cancel an assault that costs twice the enemy's losses. Careful is not passive: leading
+  1.5 to 1 or more overall with the loss budget not spent, the line says YOU HAVE THE NUMBERS NOW, and a careful
+  general then strikes with the mass where it changes the result. Balanced: one prepared,
   decisive assault at even odds or better where you strike, not five small ones. LOSS BUDGET SPENT (careful and
   balanced generals): no new assault column (the server refuses it), keep what remains.
 - Force ratios are always written the same way, larger side first: "you lead 1.6 to 1", "you are outnumbered 2.3 to
