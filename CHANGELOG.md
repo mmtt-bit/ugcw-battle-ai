@@ -2,6 +2,38 @@
 
 ## Unreleased (WIP27, after 0.1.5-beta)
 
+### WIP28 (2026-12-04, Second Winchester: a grand battery that stays put, a general for the scenario)
+Server only (the WIP27 DLL is unchanged). Marc's report on Second Winchester (the AI, South, attacks Winchester and
+the Military Post; defeat, 16,828 of 17,781 lost against 9,250 seen; model Sonnet; WIP27 DLL with the 0.1.5
+server): good flank attacks and a late massive charge, but far too passive, attacks very late, the charge stopped as
+soon as he pulled back, and the artillery repositioned all the time, the batteries in each other's way, hardly
+firing. His asks: keep a brigade to protect a grand battery and stop moving it; favour an aggressive general in
+attack scenarios and a careful one in defence. Measured on battle-20261204-120413.jsonl:
+- The plugin's schedule works (5 groups for the AI, times right), but startFormation is (0, 0): the entry point is
+  now the units' own positions.
+- The general was a random careful one (0.26, budget 27 %): assaults refused or cancelled for 3 hours; the only
+  assault that contested Winchester (3:12, 3,101 against 2,618) was dropped at 3:20 "loss budget spent" (29 %),
+  then four hours of losses on the defensive.
+- At 4 min both towns (2,800 and 4,400 away) were OUT OF REACH ("do not march across the map, hold what you
+  hold") though the AI held nothing: pocket.reach_max 2500.
+- The grand battery gave 269 moves to 5 batteries, 108 to a spot more than 150 from the previous one (open-loop
+  replay): line dropped when a spot became "exposed", new line up to 3,000 from the objective, target changes,
+  spots recomputed from the batteries still on the way, the model's "unpack and fire" overridden next turn.
+
+Changes:
+- grand_battery.py: the line is kept until an enemy comes within min_enemy of it (or the target leaves
+  retarget_reach); each battery keeps its own slot; a settled battery stays min_stay_s; a battery the model orders
+  is left to it release_s (300) and its range_attack kept; hold_s 600; spacing 90; GUARD: an unsupported line gets
+  the nearest free fit brigade 150 in front of it. Replay: re-sitings 108 -> 33 (5 new lines, 3 close-ins in 8.5 h).
+- temperament.py: scenario_role / role_aggressiveness; planner set_role_temperament on the first state;
+  doctrine.aggressiveness "scenario" (new default: middle of the role's range) and "random" drawn in the role's
+  range (temperament.by_role, role_ranges). Replay: "attack scenario, bold general (0.78)". The LOSS BUDGET SPENT
+  line now says that a winning assault in contact is not a new assault: follow the enemy onto the objective.
+- pocket.reachable: reach_max only while the AI holds an objective.
+- schedule.py: entry point from the units when start is (0, 0).
+- strategy.md (lesson), game_rules.md (grand battery kept, guard; temperament by role); old texts in
+  server/old/*.2026-12-04b.md; config.json; docs/configuration.md; tests/test_wip28.py (9), test_wip20 adapted.
+
 ### WIP27 (2026-12-04, Salem Church: plan the defence before the contact, know your reinforcements)
 Plugin (one new class, one line in Snapshot) and server. Marc's report on Salem Church (the AI holds the church
 against Sedgwick; defeat, 6,621 of 16,634 lost against 2,856 seen): the AI let him take good ground round the church

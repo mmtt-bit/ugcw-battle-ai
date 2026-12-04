@@ -1,7 +1,7 @@
 Game rules for the AI commander (Ultimate General: Civil War). Edit freely: re-read at every planning pause.
 They hold the rules of the game and what the server enforces; doctrine is in strategy.md. These rules win.
 (Previous versions are kept in old/: game_rules.2026-11-09.md, game_rules.2026-11-13.md, game_rules.2026-11-17.md,
-game_rules.2026-11-21.md, ..., game_rules.2026-12-04.md.)
+game_rules.2026-11-21.md, ..., game_rules.2026-12-04.md, game_rules.2026-12-04b.md.)
 
 HIDDEN TROOPS AND SLOW GROUND
 - Woods, dense woods and wheat (not fortifications) can hide enemy troops that see and shoot you while you cannot see
@@ -133,7 +133,9 @@ PLAN AND POSTURE
   local superiority, launch at once. Minutes in TEMPO count from the start of this phase.
 - Strength: compare by men and morale, not by the number of brigades. The enemy strength only counts units you see:
   be careful before concluding you are stronger.
-- COMMANDER'S TEMPERAMENT (line in the state): your temperament decides when the plan (take the objective) and the
+- COMMANDER'S TEMPERAMENT (line in the state): with doctrine "random" or "scenario" the general is chosen for the
+  battle's role (WIP28): bold in an attack (you hold no objective), careful in a defence (you hold them all). Your
+  temperament decides when the plan (take the objective) and the
   balance or the losses disagree. Bold or reckless: the objective comes first, relaunch with fresh brigades,
   losses do not stop you. Careful: the army comes first, attack only with a clear local superiority after the guns
   have shaken the defenders, cancel an assault that costs twice the enemy's losses. Balanced: one prepared,
@@ -400,13 +402,18 @@ ARTILLERY
   (Parrotts, Rodmans) stand at about 80 % of their range, behind the line. The server brings the batteries you leave
   without orders to such spots (one move every few minutes per battery) and unlimbers them on arrival.
 - GRAND BATTERY (server, line in the state): while you attack an objective, every fit battery (not in works, not
-  pulling back from small-arms fire) is massed in one line 70 apart, 1000-1500 from the objective (85 % of their
+  pulling back from small-arms fire) is massed in one line 90 apart, 1000-1500 from the objective (85 % of their
   range) on the attack's side, on open ground with our infantry in front, and fires on its defenders; batteries
   already in that band on open ground fire from where they stand. Do not send these batteries elsewhere; launch
   the assault when the defenders are shaken (Stones River 2026-11-22: the guns stayed in the south while the main
   attack went in elsewhere). The line STANDS OFF (900+ from his units, never ahead of your infantry front) until two
   fit brigades of yours stand in front of it; then it closes in behind them (East Suffolk 2026-11-23: the guns were
-  sent onto his trench line before the infantry came up and were shot to pieces).
+  sent onto his trench line before the infantry came up and were shot to pieces). WIP28: the line is KEPT until an
+  enemy comes within 450 of it (or the target leaves its reach); each battery keeps its own slot and, once in place,
+  stays 10 minutes; a battery you order yourself (move, limber, fallback) is left to you for 5 minutes, and your
+  range_attack on a battery in place is kept. An unsupported line gets a GUARD: the nearest free fit brigade, put
+  150 in front of it by the server; keep it there (Second Winchester 2026-12-04: 22 re-sitings per battery, guns
+  marching instead of firing).
 - APPROACHES (server, line in the state): the ways into the objective you attack, compared (streams to wade, field
   works, height climbed, woods, enemy seen). Attack from the best side; march round to it out of his range first,
   and give its start as the assault column's "from".

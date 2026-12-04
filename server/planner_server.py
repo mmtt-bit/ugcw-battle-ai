@@ -401,12 +401,14 @@ def load_config(path="config.json"):
     return config
 
 
-def apply_doctrine(config):
+def apply_doctrine(config, value=None):
     """doctrine.aggressiveness (0 careful .. 1 aggressive) sets several settings at once; 0.5 gives the defaults.
     WIP22: "random" draws a new general (temperament.random_range) each time this runs: at the start and after
     every battle. The value in force is kept in doctrine.current (temperament.py reads it)."""
     doc = config.setdefault("doctrine", {})
-    a = doc.get("aggressiveness")
+    a = doc.get("aggressiveness") if value is None else value      # WIP28: value = this battle's general
+    if isinstance(a, str) and a.strip().lower() == "scenario":
+        a = 0.5                                   # WIP28: until the role is known (first state of the battle)
     if isinstance(a, str) and a.strip().lower() == "random":
         a = temperament_mod.draw(config.get("temperament"))
         print(f"Doctrine: a new general for this battle, {temperament_mod.label(a)} (aggressiveness {a:.2f})")
@@ -699,6 +701,7 @@ class Commander:
         self.edge.reset()                                  # WIP25
         self.attack_mass.reset()                           # WIP26
         self.schedule.reset()                              # WIP27
+        self.role_set = False                              # WIP28: temperament drawn for the scenario's role
         self.model_clock = {}
         self.escort_lines = []
         self.exchange.reset()
@@ -755,6 +758,7 @@ class Commander:
         self.exchange.update(state)
         self.note_arrivals(state)
         self.schedule.update(state)       # WIP27
+        self.set_role_temperament(state)  # WIP28
 
     def remember_foes(self, state):
         """Last known position of every enemy unit seen, for what is out of sight now (fog of war)."""
@@ -771,7 +775,7 @@ class Commander:
     def finish_battle(self, game_result, objectives, log_path, goals=None, result_kind=None):
         """Close the battle in progress: print the report, save it and update the scoreboard."""
         doc = self.config.get("doctrine") or {}
-        if str(doc.get("aggressiveness") or "").lower() == "random" and game_result is not None:
+        if str(doc.get("aggressiveness") or "").lower() in ("random", "scenario") and game_result is not None:
             self.config = apply_doctrine(self.config)        # WIP22: a new general for the next battle
             self.column.cfg.update(self.config.get("column") or {})
         pending, self.pending_phase = getattr(self, "pending_phase", None), None
@@ -1285,6 +1289,25 @@ class Commander:
         orders = [o for o in orders if o["id"] not in drop and not (o["id"] in new_ids and o.get("cmd") not in
                                                                     ("ammo", "supply", "mount"))] + new
         return economy_filter(orders, state, self.config.get("ammo_economy"), self.stats)
+
+    def set_role_temperament(self, state):
+        """WIP28: with doctrine.aggressiveness "random" or "scenario", the general of this battle is chosen for the AI's
+        role (attack, defence, mixed: temperament.scenario_role) on its first state, and the server's thresholds
+        follow (apply_doctrine)."""
+        if getattr(self, "role_set", False):
+            return
+        self.role_set = True
+        doc = self.config.get("doctrine") or {}
+        mode = str(doc.get("aggressiveness") or "").strip().lower()
+        tcfg = self.config.get("temperament") or {}
+        if mode not in ("random", "scenario") or tcfg.get("by_role", True) is False:
+            return
+        role = temperament_mod.scenario_role(state)
+        a = temperament_mod.role_aggressiveness(role, mode, tcfg)
+        self.config = apply_doctrine(self.config, a)
+        self.column.cfg.update(self.config.get("column") or {})
+        self.role = role
+        print(f"Doctrine: {role} scenario, {temperament_mod.label(a)} general for this battle (aggressiveness {a:.2f})")
 
     def lost_anyway(self, state):
         """WIP27: the player's victory is met right now (the battle is lost unless something changes)."""

@@ -21,7 +21,38 @@ DEFAULT_TEMPERAMENT = {
     "budget": [0.2, 0.33, 0.5],     # share of the army's men accepted lost at aggressiveness 0, 0.5 and 1
     "reckless_from": 0.7,           # at or above: the budget does not stop new assaults
     "careful_under": 0.4,
+    # WIP28 (Second Winchester 2026-12-04, Marc: "in an attack scenario like this one, the mod should favour an
+    # aggressive AI general, and a careful one in defence scenarios"). The random draw gave a careful general (0.26,
+    # budget 27 %) the attack on Winchester: it refused assaults for three hours and stopped at 29 % lost, just as its
+    # only assault was contesting the town. With doctrine.aggressiveness "random" (or "scenario") the general is now
+    # drawn at the start of each battle in the range of the AI's role: attack (it holds no objective), defence (it
+    # holds them all) or mixed. "scenario" takes the middle of the range instead of a draw.
+    "by_role": True,
+    "role_ranges": {"attack": [0.65, 0.9], "defence": [0.2, 0.45], "mixed": [0.35, 0.75]},
 }
+
+
+def scenario_role(state):
+    """WIP28: 'attack' when the AI holds none of the objectives, 'defence' when it holds them all, else 'mixed'."""
+    player = (state or {}).get("playerSide")
+    objs = [o for o in (state or {}).get("objectives") or [] if isinstance(o, dict)]
+    if not objs or player is None:
+        return "mixed"
+    ours = [o for o in objs if o.get("side") in ("North", "South") and o.get("side") != player]
+    if not ours:
+        return "attack"
+    if len(ours) == len(objs):
+        return "defence"
+    return "mixed"
+
+
+def role_aggressiveness(role, mode, cfg=None, rng=None):
+    """WIP28: the aggressiveness for this role: a draw in its range ("random") or its middle ("scenario")."""
+    cfg = {**DEFAULT_TEMPERAMENT, **(cfg or {})}
+    lo, hi = ((cfg.get("role_ranges") or {}).get(role) or cfg["random_range"])[:2]
+    if mode == "scenario":
+        return round((float(lo) + float(hi)) / 2.0, 2)
+    return round((rng or random).uniform(float(lo), float(hi)), 2)
 
 
 def draw(cfg=None, rng=None):
@@ -101,5 +132,7 @@ def temperament_lines(a, lost_share, cfg=None, lost_anyway=False):
     elif spent(a, lost_share, cfg):
         body += (f" LOSS BUDGET SPENT ({lost_share * 100:.0f} % lost): no new assault (the server refuses a new "
                  "assault column); keep what remains on good ground, pull the broken brigades out, take only what is "
-                 "offered (an empty objective, a shaken unit).")
+                 "offered (an empty objective, a shaken unit). An assault already in contact that is winning (its "
+                 "enemy falling back, the exchange at least one for one) is not a new assault: keep it going and "
+                 "follow the enemy onto the objective.")
     return [head + body]

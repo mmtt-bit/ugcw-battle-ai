@@ -631,7 +631,7 @@
     "woods_redirect_moves": true
   },
   "doctrine": {
-    "aggressiveness": null
+    "aggressiveness": "scenario"
   },
   "march": {
     "enabled": true,
@@ -909,7 +909,7 @@
     "min_distance": 1000.0,
     "max_distance": 1500.0,
     "range_share": 0.85,
-    "spacing": 70.0,
+    "spacing": 90.0,
     "arc": 40.0,
     "arc_step": 10.0,
     "ring_step": 125.0,
@@ -918,7 +918,7 @@
     "good": {"Grass": 1.0, "Road": 1.0, "Bridge": 1.0, "Scrub": 0.9, "Wheatfield": 0.9, "Mud": 0.8},
     "tolerance": 60.0,
     "max_trip": 3500.0,
-    "release_s": 120.0,
+    "release_s": 300.0,
     "fit_morale": 0.4,
     "fit_strength": 0.35,
     "fit_ammo": 0.15,
@@ -927,7 +927,15 @@
     "support_min": 2,
     "front_margin": 100.0,
     "far_distance": 3000.0,
-    "hold_s": 120.0
+    "hold_s": 600.0,
+    "min_stay_s": 600.0,
+    "settle": 150.0,
+    "retarget_reach": 1750.0,
+    "guard": true,
+    "guard_ahead": 150.0,
+    "guard_radius": 1500.0,
+    "guard_tolerance": 200.0,
+    "guard_threat": 2500.0
   },
   "recon": {
     "enabled": true,
@@ -985,7 +993,9 @@
     "random_range": [0.2, 0.9],
     "budget": [0.2, 0.33, 0.5],
     "reckless_from": 0.7,
-    "careful_under": 0.4
+    "careful_under": 0.4,
+    "by_role": true,
+    "role_ranges": {"attack": [0.65, 0.9], "defence": [0.2, 0.45], "mixed": [0.35, 0.75]}
   },
   "schedule": {
     "enabled": true,

@@ -1,6 +1,6 @@
 Strategy notes for the AI commander. Edit freely: re-read at every planning pause. The player's notes plus lessons
 from recorded battles. (Previous versions are kept in old/: strategy.2026-11-09.md, strategy.2026-11-13.md, strategy.2026-11-17.md,
-strategy.2026-11-21.md, ..., strategy.2026-12-04.md.)
+strategy.2026-11-21.md, ..., strategy.2026-12-04.md, strategy.2026-12-04b.md.)
 Thresholds, distances and what the server enforces are in game_rules.md, not here.
 
 IN EVERY BATTLE
@@ -271,6 +271,12 @@ CHAINED BATTLES (several phases on several maps)
   up a position rather than a brigade, and never spend brigades for kills.
 
 LESSONS FROM RECORDED BATTLES
+- 2026-12-04, Second Winchester (attack two towns, small; defeat, 16,828 of 17,781 lost against 9,250 seen): a
+  careful general (drawn at random) for an attack. Both towns were called OUT OF REACH at the start (2,800 and 4,400
+  away) though the AI held nothing; the column was launched and called off eight times in three hours; the one
+  assault that contested Winchester (3:12) was dropped at 3:20 "loss budget spent", and the army then bled for four
+  hours on the defensive. The five batteries were re-sited 22 times each by the server and fired little. An
+  attacker attacks early and together, and an assault that is winning is followed onto the objective.
 - 2026-12-04, Salem Church (hold the church against Sedgwick, small; defeat, 6,621 of 16,634 lost against 2,856
   seen): the army marched at once and was round the church at 30 min, 11 minutes before the enemy, but formed on the
   open crest (45-56 % of its infantry on grass all battle) and left the woods 350-450 north of the church empty; the

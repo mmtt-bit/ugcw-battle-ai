@@ -803,3 +803,25 @@ enemy's distance x 1.2 is under ours), `contact_radius` 1000 (an enemy this near
 `posture.occupy_distance` 1000: no enemy seen and the infantry's centre this far from the objective the battle
 turns on: posture OCCUPY. Historical notes: server/history.md (one `## <name>` section per battle, the name found
 in the game's briefing title); they go into the cached system prompt.
+
+## WIP28 additions (2026-12-04, Second Winchester)
+
+### `doctrine.aggressiveness` "scenario" (new default) and `temperament.by_role`
+With `"scenario"` or `"random"` the general is chosen on the battle's first state for the AI's role
+(`temperament.scenario_role`): `attack` (the AI holds no objective), `defence` (it holds them all) or `mixed`.
+`temperament.role_ranges` {"attack": [0.65, 0.9], "defence": [0.2, 0.45], "mixed": [0.35, 0.75]}: "random" draws in the
+role's range, "scenario" takes its middle (0.78, 0.33, 0.55). `by_role` false: "random" draws in `random_range` as
+before. A number still fixes the general for every battle.
+
+### `grand_battery` (a line that stays put)
+`hold_s` 600 (was 120) before the line may close in; `release_s` 300 (was 120): a battery the model orders (move,
+limber, fallback) or a reflex moves is left alone this long; `spacing` 90 (was 70). New: `min_stay_s` 600 (a
+battery settled within `settle` 150 of its slot stays, unless an enemy comes within `min_enemy`), `retarget_reach`
+1750 (a new target this near the line keeps the line), `guard` true with `guard_ahead` 150, `guard_radius` 1500,
+`guard_tolerance` 200 and `guard_threat` 2500 (an unsupported line, with an enemy within 2500, gets the nearest free
+fit brigade 150 in front of it). The line is now dropped only when an enemy comes within `min_enemy` of it or the
+target leaves `retarget_reach`.
+
+### `pocket.reach_max`
+Applies only while the AI holds an objective: an AI that holds none is never told an objective is OUT OF REACH for
+its distance alone (time still counts).

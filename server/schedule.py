@@ -49,8 +49,9 @@ def _key(g):
 
 def _start(g):
     s = g.get("start")
-    if isinstance(s, (list, tuple)) and len(s) >= 2:
+    if isinstance(s, (list, tuple)) and len(s) >= 2 and (abs(float(s[0])) > 1 or abs(float(s[1])) > 1):
         return float(s[0]), float(s[1])
+    # WIP28: the game leaves startFormation at (0, 0) (Second Winchester log): the units' own positions are the entry
     units = g.get("units") or []
     if units:
         return (sum(float(u.get("x", 0)) for u in units) / len(units),
