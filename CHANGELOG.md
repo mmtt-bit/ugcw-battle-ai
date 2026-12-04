@@ -1,5 +1,50 @@
 # Changelog
 
+## Unreleased (WIP27, after 0.1.5-beta)
+
+### WIP27 (2026-12-04, Salem Church: plan the defence before the contact, know your reinforcements)
+Plugin (one new class, one line in Snapshot) and server. Marc's report on Salem Church (the AI holds the church
+against Sedgwick; defeat, 6,621 of 16,634 lost against 2,856 seen): the AI let him take good ground round the church
+and fire from the woods on brigades in the open; his guns reinforced his weaker sector; the AI's reinforcements came
+late and went into one assault only, not kept up. Measured on battle-20261204-091528.jsonl:
+- The army reached the church in time (6,700 men within 500 at 30 min, the enemy within 800 at 41 min) but formed
+  on the open crest: 45-56 % of its infantry on grass all battle; his infantry in forest rose from ~15 % to ~38 %.
+  The church is open grass with woods 200-450 away on five sides. The line was redrawn at 49, 59 and 68 min.
+- At 2 min the server said "HOLD: stay in your positions" and, for the church, "one steady brigade", with the army
+  2,000 west of it.
+- The AI did not know it would be reinforced: Early's division (~7,400 infantry, a battery, a wagon) came in at
+  94 min at the south-east edge, 3.8 km from the church, on the Union flank. The church fell at 96 min. The
+  newcomers were pulled north-west to form one column (ordered ~107, cancelled 112, relaunched 120, PREPARE 145),
+  called off at 167 min "loss budget spent" while only retaking the church could save a draw.
+- The game keeps the schedule in ReinforcementsController (Reinforcement.Data: side, fireTime against
+  BattleLogic.BattleTime, isFired, startFormation, prefabUnits[].initData), read with the new tools/dllmeta.py.
+
+Changes:
+- Plugin: new Reinforcements.cs (Reinforcements.Describe: the AI side's groups from ReinforcementsController,
+  fallback the mission's UnitActionMove objects; cached 5 s; logged when it changes), Snapshot.cs sends it as
+  "reinforcements". The player's reinforcements are never sent. See plugin/INSTALL.txt.
+- New schedule.py: REINFORCEMENTS EXPECTED (when, where, what, distance and march time to the objectives and the
+  army, entering on the enemy's side or not) and PLAN WITH THEM (hold at low cost until they come, then strike
+  together from where they enter while the line attacks).
+- New key_ground.py: KEY GROUND round each objective held: per sector the near edge of the cover within 650, rifle
+  range of the point, facing the enemy (guessed before he is seen), YOURS / BESIDE IT IN THE OPEN / ENEMY'S / EMPTY
+  with the race (TOO LATE: do not go); before the contact, the open-point warning and the 650 limit.
+- situation.py: posture OCCUPY (no enemy seen, infantry more than posture.occupy_distance from the objective the
+  battle turns on), and OCCUPY advice in OBJECTIVES instead of "one steady brigade".
+- temperament.py / goals.player_wins_now: the loss budget stops no assault while the player's victory is met right
+  now (balanced or bolder generals; a careful one keeps his army).
+- New history.py / history.md: HISTORY in the cached system prompt (curated note for Salem Church, a generic
+  reminder for other battles).
+- tactics.py FRESH ARRIVALS: from where they stand, not marched round. strategy.md (PLAN BEFORE THE CONTACT,
+  reinforcements known in advance, KEY WOODS, one step back at most, a fresh brigade on the point, lesson),
+  game_rules.md (OCCUPY, REINFORCEMENTS EXPECTED, KEY GROUND, budget when lost); previous texts in
+  server/old/*.2026-12-04.md. config.json: schedule, key_ground, posture.occupy_distance.
+- Replayed (open loop) on the Salem Church log: 0 errors; at 2.6 min the posture is OCCUPY and KEY GROUND names
+  the woods east, south-east and north-east of the church (enemy guessed from the east); at 60 min it shows the
+  north woods held by Bartlett and Brown and Wofford on the grass beside the south-east wood. Prompt +6 % (10,709
+  chars per turn against 10,100) without the schedule, which adds about 700 chars while a group is due.
+- Tests: tests/test_wip27.py (15).
+
 ## 0.1.5-beta (2026-12-02)
 
 Nine work-in-progress builds (WIP18 to WIP26), each made after a recorded battle: Perryville, Iuka, Fredericksburg,

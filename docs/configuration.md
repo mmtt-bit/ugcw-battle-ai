@@ -783,3 +783,23 @@ compared), `step` 50, `works_reach` 250, `enemy_reach` 450.
 `ratio` 1.5 / `ratio_works` 2.0 (men needed against the target, halved when his morale is under `shaken` 0.5),
 `cluster` 300 (targets this close are one attack), `spread` 350 / `sync_timeout_s` 180 (arrivals kept together),
 `wait_distance` 700 (where held brigades wait), `held_timeout_s` 240 (a held attack lapses).
+
+## WIP27 additions (2026-12-04, Salem Church)
+
+### `schedule` (schedule.py, needs the WIP27 DLL)
+REINFORCEMENTS EXPECTED: the AI side's own reinforcement groups read from the game (never the player's).
+`march_m_per_min` 65 (for "about N min of march"), `max_units_named` 8, `show_after_due_s` 300 (a group past its
+time, not yet in, stays listed this long: the game may add a random delay). Set `enabled` false to hide the block.
+
+### `key_ground` (key_ground.py)
+KEY GROUND round each objective the AI holds (the `max_objectives` 2 worth most): cover in the ring `inner` 200 to
+`outer` 650 (the "not too ambitious" limit), sampled every `step` 50, in eight sectors (`max_sectors` 5 shown, the
+enemy's side first). Ground counts as cover from `min_cover` 1.1 (wheat 1.15, forest 1.5, dense forest 1.6, works
+2.0) with at least `min_cells` 3 points. `rifle_range` 450 (cover this near fires on the point), `held_radius` 220
+(a brigade in the cover this near the edge holds it), `enemy_radius` 300, `race_margin` 1.2 (TOO LATE when the
+enemy's distance x 1.2 is under ours), `contact_radius` 1000 (an enemy this near: only the sector rows).
+
+### Other keys
+`posture.occupy_distance` 1000: no enemy seen and the infantry's centre this far from the objective the battle
+turns on: posture OCCUPY. Historical notes: server/history.md (one `## <name>` section per battle, the name found
+in the game's briefing title); they go into the cached system prompt.

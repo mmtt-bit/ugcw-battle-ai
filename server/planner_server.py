@@ -72,6 +72,8 @@ from reinforce import Reinforcer
 from edge import EdgeGuard
 from approaches import approach_lines
 from attack_mass import AttackMass
+from schedule import DEFAULT_SCHEDULE, ArrivalSchedule      # WIP27
+from key_ground import DEFAULT_KEY_GROUND, key_ground_lines    # WIP27
 import situation as situation_mod
 from situation import situation_lines, stalemate_lines
 from supply import DEFAULT_SUPPLY, set_known_foes, supply_orders
@@ -282,6 +284,8 @@ DEFAULT_CONFIG = {
         "log_usage": True,             # print the tokens of every call and the battle total
     },
     "assault": dict(DEFAULT_ASSAULT),   # assault group and attack plan on an objective, see assault.py
+    "schedule": dict(DEFAULT_SCHEDULE),       # WIP27: REINFORCEMENTS EXPECTED (needs the WIP27 DLL), see schedule.py
+    "key_ground": dict(DEFAULT_KEY_GROUND),   # WIP27: KEY GROUND round the objectives we hold, see key_ground.py
     "relief": dict(DEFAULT_RELIEF),
     "generals": dict(DEFAULT_GENERALS),
     "final_charge": dict(DEFAULT_FINAL),             # last-minutes mass charge on the objective, see final_charge.py
@@ -554,6 +558,7 @@ class Commander:
         self.reinforcer = Reinforcer(config.get("reinforce"))     # WIP24
         self.edge = EdgeGuard(config.get("edge"))                 # WIP25
         self.attack_mass = AttackMass(config.get("attack_mass"))   # WIP26
+        self.schedule = ArrivalSchedule(config.get("schedule"))   # WIP27: our own reinforcements, from the game
         self.model_clock = {}        # WIP24: unit id -> battle time of the model's last order for it
         self.exchange = ExchangeTracker(config.get("exchange"))   # WIP14: exchange of fire per sector
         self.threat_mem = {}      # WIP14: flank / battery threat -> battle time of the last order
@@ -693,6 +698,7 @@ class Commander:
         self.reinforcer.reset()                            # WIP24
         self.edge.reset()                                  # WIP25
         self.attack_mass.reset()                           # WIP26
+        self.schedule.reset()                              # WIP27
         self.model_clock = {}
         self.escort_lines = []
         self.exchange.reset()
@@ -748,6 +754,7 @@ class Commander:
         self.remember_foes(state)
         self.exchange.update(state)
         self.note_arrivals(state)
+        self.schedule.update(state)       # WIP27
 
     def remember_foes(self, state):
         """Last known position of every enemy unit seen, for what is out of sight now (fog of war)."""
@@ -883,7 +890,16 @@ class Commander:
         lines += economy_lines(state, self.config.get("ammo_economy"))
         # WIP22: the general's temperament settles objective against losses; grand battery and recon reports
         lines += temperament_mod.temperament_lines(temperament_mod.current(self.config), self.lost_share(),
-                                                   self.config.get("temperament"))
+                                                   self.config.get("temperament"), self.lost_anyway(state))
+        # WIP27 (Salem Church): our own reinforcements (when, where, how many) and the ground round what we hold
+        try:
+            from supply import known_enemies
+            known = known_enemies([u for u in state["units"] if u["side"] == state["playerSide"]])
+            lines += self.schedule.lines(state, objectives or [], known)
+            if not stale:
+                lines += key_ground_lines(state, self.terrain, objectives or [], self.config.get("key_ground"), known)
+        except Exception as e:                            # never let the analysis stop a turn
+            print(f"  key ground / schedule: {e!r}")
         lines += self.grand_battery.lines() + self.recon.lines() + self.reinforcer.lines() + self.attack_mass.lines()
         # WIP26: where to attack an objective the player holds (streams, works, climbs, woods, enemy on each side)
         if not (self.plan_info and self.plan_info.get("mode") in ("DEFEND", "TRADE")):
@@ -1269,6 +1285,11 @@ class Commander:
         orders = [o for o in orders if o["id"] not in drop and not (o["id"] in new_ids and o.get("cmd") not in
                                                                     ("ammo", "supply", "mount"))] + new
         return economy_filter(orders, state, self.config.get("ammo_economy"), self.stats)
+
+    def lost_anyway(self, state):
+        """WIP27: the player's victory is met right now (the battle is lost unless something changes)."""
+        from goals import player_wins_now
+        return player_wins_now((state or {}).get("battleGoals") or self.goals)
 
     def lost_share(self):
         rep = self.report
@@ -1875,7 +1896,8 @@ class Commander:
                     directive = parse_column(load_answer(raw))
                     a_now = temperament_mod.current(self.config)
                     if (directive and not directive.get("cancel") and not self.column.active
-                            and temperament_mod.spent(a_now, self.lost_share(), self.config.get("temperament"))):
+                            and temperament_mod.spent(a_now, self.lost_share(), self.config.get("temperament"),
+                                                      self.lost_anyway(state))):
                         msg = (f"Assault column refused: loss budget spent ({self.lost_share() * 100:.0f} % lost, "
                                f"{temperament_mod.label(a_now)} general)")
                         self.stats["assault columns refused (loss budget spent)"] = \

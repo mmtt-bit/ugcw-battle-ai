@@ -1,7 +1,7 @@
 Game rules for the AI commander (Ultimate General: Civil War). Edit freely: re-read at every planning pause.
 They hold the rules of the game and what the server enforces; doctrine is in strategy.md. These rules win.
 (Previous versions are kept in old/: game_rules.2026-11-09.md, game_rules.2026-11-13.md, game_rules.2026-11-17.md,
-game_rules.2026-11-21.md.)
+game_rules.2026-11-21.md, ..., game_rules.2026-12-04.md.)
 
 HIDDEN TROOPS AND SLOW GROUND
 - Woods, dense woods and wheat (not fortifications) can hide enemy troops that see and shoot you while you cannot see
@@ -138,7 +138,9 @@ PLAN AND POSTURE
   losses do not stop you. Careful: the army comes first, attack only with a clear local superiority after the guns
   have shaken the defenders, cancel an assault that costs twice the enemy's losses. Balanced: one prepared,
   decisive assault at even odds or better where you strike, not five small ones. LOSS BUDGET SPENT (careful and
-  balanced generals): no new assault column (the server refuses it), keep what remains.
+  balanced generals): no new assault column (the server refuses it), keep what remains. Except when the battle is
+  LOST AS IT STANDS (the player's victory is met right now): then the budget stops nothing for a balanced or bolder
+  general (a defeat that keeps a few more men is still a defeat); only a careful general keeps his army.
 - Force ratios are always written the same way, larger side first: "you lead 1.6 to 1", "you are outnumbered 2.3 to
   1", "even". Write them the same way in your reasoning ("outnumbered 0.6" means nothing).
 - CONCENTRATE (beat him in detail): the enemy stands in groups far apart and one of them is beatable by everything
@@ -152,8 +154,23 @@ PLAN AND POSTURE
 - ENTERING THE FIELD: units listed there are still off the map; the game walks them in, they take no orders until
   then, and orders you give them are dropped (an order cancels the game's entry march: the unit slides along the map
   edge for good). They do not count in the force ratio until they are on the field.
+- OCCUPY (posture, no enemy seen yet): your infantry stands more than 1,000 from the objective the battle turns on.
+  March the whole infantry there now and form on its KEY GROUND before he arrives.
+- REINFORCEMENTS EXPECTED (needs the WIP27 DLL): your own groups the game will bring in, read from the game: when
+  (minutes and clock; the game may add a short random delay), where they enter, what they are, how far from each
+  objective and from your army, and whether they enter nearer the enemy than your army (his flank or rear). The
+  player's reinforcements are never shown: expect him to have some. Plan with them from the first turn (PLAN WITH
+  THEM line, strategy.md COMMAND).
+- KEY GROUND round an objective you hold: for each sector with cover within 650 of it, the near edge of the cover
+  (terrain, distance, height), whether it is in rifle range of the point and faces the enemy (before he is seen:
+  the side away from your army), and whose it is: YOURS (a brigade stands IN the cover), BESIDE IT IN THE OPEN (your
+  brigade on the grass in front of it: step in), ENEMY'S, or EMPTY with the race: your nearest fit brigade against
+  the nearest known enemy; TOO LATE means do not race for it, stand out of its range. Before the contact it also
+  says when the point itself is open ground.
 - FRESH ARRIVALS: reinforcements just on the field. Send them together against the nearest end of the enemy line
-  (named in the line) to take it in the flank; brigades sent one by one into the front are wasted.
+  (named in the line) to take it in the flank; brigades sent one by one into the front are wasted. They go from
+  where they stand, within about ten minutes: not marched round behind the army to a gathering spot (Salem Church
+  2026-12-04: an hour lost that way).
 - BREACH: an enemy unit just broke and no steady enemy unit covers the gap. Push fresh brigades through at once
   and turn on the flank or rear of the units beside it, keeping a reserve behind; the gap closes within minutes.
 - FLANK ATTACKS: send at least three brigades together, never one or two; they are led by a skirmish screen (the

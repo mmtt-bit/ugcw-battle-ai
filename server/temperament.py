@@ -58,13 +58,17 @@ def budget(a, cfg=None):
     return b0 + (b5 - b0) * (a / 0.5) if a <= 0.5 else b5 + (b1 - b5) * ((a - 0.5) / 0.5)
 
 
-def spent(a, lost_share, cfg=None):
-    """True when the loss budget is spent and this general stops launching assaults."""
+def spent(a, lost_share, cfg=None, lost_anyway=False):
+    """True when the loss budget is spent and this general stops launching assaults.
+    WIP27 (Salem Church): not while the battle is lost anyway (the player's victory is met now), except for a
+    careful general, who keeps his army for the campaign."""
     cfg = {**DEFAULT_TEMPERAMENT, **(cfg or {})}
+    if lost_anyway and a >= float(cfg["careful_under"]):
+        return False
     return a < float(cfg["reckless_from"]) and lost_share >= budget(a, cfg)
 
 
-def temperament_lines(a, lost_share, cfg=None):
+def temperament_lines(a, lost_share, cfg=None, lost_anyway=False):
     cfg = {**DEFAULT_TEMPERAMENT, **(cfg or {})}
     if not cfg["enabled"]:
         return []
@@ -90,7 +94,11 @@ def temperament_lines(a, lost_share, cfg=None):
                 "grand battery firing first); one decisive, prepared assault, not five small ones. Cancel it when it "
                 "costs more than three times the enemy's losses over ten minutes, and do not relaunch on the same side "
                 "within twenty minutes unless the defence there has weakened.")
-    if spent(a, lost_share, cfg):
+    if lost_anyway and a >= float(cfg["careful_under"]) and lost_share >= b and a < float(cfg["reckless_from"]):
+        body += (f" The budget is spent ({lost_share * 100:.0f} %) BUT the battle is lost as it stands: the budget "
+                 "stops nothing now. One assault with everything fit that can still reach the objective, kept going "
+                 "while it trades at least one for one; call it off only when it cannot arrive in time.")
+    elif spent(a, lost_share, cfg):
         body += (f" LOSS BUDGET SPENT ({lost_share * 100:.0f} % lost): no new assault (the server refuses a new "
                  "assault column); keep what remains on good ground, pull the broken brigades out, take only what is "
                  "offered (an empty objective, a shaken unit).")

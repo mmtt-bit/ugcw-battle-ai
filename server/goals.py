@@ -263,6 +263,15 @@ def must_take(goals, objectives, ai_side):
     return out
 
 
+def player_wins_now(goals):
+    """WIP27 (Salem Church 2026-12-04): True when one of the player's Victory sets is met right now (every "and"
+    goal true, and one "or" goal true when there are any): if the battle ended now, the AI would lose. Then the loss
+    budget stops nothing (a defeat that keeps a few more men is still a defeat): at 167 min the last assault column
+    was called off "loss budget spent" while only retaking the church could turn the defeat into a draw."""
+    return any(isinstance(e, dict) and str(e.get("result", "")).lower() == "victory" and entry_met(e)
+               for e in goals or [])
+
+
 def _objective_for(text, objectives):
     low = str(text).lower()
     best = None

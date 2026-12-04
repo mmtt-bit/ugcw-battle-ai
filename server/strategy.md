@@ -1,6 +1,6 @@
 Strategy notes for the AI commander. Edit freely: re-read at every planning pause. The player's notes plus lessons
 from recorded battles. (Previous versions are kept in old/: strategy.2026-11-09.md, strategy.2026-11-13.md, strategy.2026-11-17.md,
-strategy.2026-11-21.md.)
+strategy.2026-11-21.md, ..., strategy.2026-12-04.md.)
 Thresholds, distances and what the server enforces are in game_rules.md, not here.
 
 IN EVERY BATTLE
@@ -10,6 +10,11 @@ COMMAND
   brigades go where, from which side, and when. Contact is not the goal; the objective is.
 - Watch the clock every turn (TEMPO, TIME LEFT, CLOCK) and follow the TEMPO guide. Without a battle timer: minutes
   10, 20, 30, 60.
+- PLAN BEFORE THE CONTACT. On the first turn decide where the army will fight, from KEY GROUND and REINFORCEMENTS
+  EXPECTED: the line, its ends, the reserve, and what the reinforcements will do when they come. Go there at once
+  with the whole infantry (OCCUPY when the army starts far from the objective it must hold). The plan is modest:
+  only ground you reach well before him (KEY GROUND says TOO LATE otherwise) and within about 650 of the objective
+  you defend; a line pushed further meets his army on his ground. Then keep it.
 - Keep about one fifth of the infantry (at least one brigade) back early to reinforce, close a gap or exploit;
   commit it where the fight is decided. A reserve is behind the brigade it will relieve, not across the field
   (where it stands: FORCE CONCENTRATION when attacking, DEFENCE IN DEPTH when defending).
@@ -21,6 +26,10 @@ COHESION
   under the fire of several brigades. Being shot at by skirmishers is an invitation, not a reason to advance.
 - A brigade that looks as if it is winning its own fire fight in front of the line is the one the player is
   setting up. Judge it by who stands beside it and how many face it, not by its casualties so far.
+- YOUR REINFORCEMENTS ARE KNOWN IN ADVANCE (REINFORCEMENTS EXPECTED: when, where, how many). Plan with them from
+  the first turn: outnumbered until they come, hold at low cost and give ground rather than brigades; when they
+  come, they strike together from where they enter, at the nearest end of the enemy line, while the line attacks at
+  the same time. Never march them round the field to join the army first: that costs the hour they were worth.
 - REINFORCEMENTS that arrive away from the army (REINFORCEMENTS block) are never left alone: the same turn, send
   one or two fresh brigades to them, or make them and the army strike the same enemy together from two sides (a
   pincer), or pull them back to the army. Thoroughfare Gap (2026-11-15): Law 1st and 2nd arrived 1,550 behind the
@@ -33,7 +42,11 @@ THE LINE AND THE GROUND
   (woods, a river, a ridge, fortifications) or covered by a refused brigade.
 - Choose the ground by the enemy: higher than him, in cover when there is some, as wide as his visible front.
   Ground that looks down on the objective is worth more than the objective's own surroundings.
-- Once the line is in contact, stop redrawing it. Move a brigade only to bring it into the fight, to cover a flank,
+- KEY WOODS: a wood within rifle range of an objective you defend is held by you or left out of your line's range,
+  never given to him. On open ground round woods, whoever holds the woods fires from cover on brigades in the open
+  (grass against forest loses about two men for one). Be in them first; if he is there first (TOO LATE), stand
+  back out of his range behind the crest, never on the grass in front of him.
+- Once the line is in contact, stop redrawing it. It may step back once, out of his range; not three times. Move a brigade only to bring it into the fight, to cover a flank,
   or to relieve another; a line that keeps turning to face each new threat ends as brigades marching one by one.
 - Cross rivers at fords and bridges, never under fire; hold your bank and strike enemy groups that cross alone.
 - DEFENDING A RIVER (CROSSINGS block): every ford and bridge the enemy can reach is watched, and a reserve stands
@@ -220,7 +233,8 @@ THE ASSAULT
   kept fresh for it.
 
 WHEN DEFENDING (AMBITION DEFEND)
-- Defend the ground that commands the objective, with one unit on the point itself. Use fortifications and woods.
+- Defend the ground that commands the objective, with one fresh brigade inside its capture range at all times (the
+  reserve stands at the objective, not behind a sector). A broken battery on the point is not a garrison. Use fortifications and woods.
   Let the enemy cross the open ground into your fire; holding and firing for many turns is the job here.
 - The whole line fights. A defence where one brigade trades fire and three watch is a defence of one brigade.
 
@@ -257,6 +271,15 @@ CHAINED BATTLES (several phases on several maps)
   up a position rather than a brigade, and never spend brigades for kills.
 
 LESSONS FROM RECORDED BATTLES
+- 2026-12-04, Salem Church (hold the church against Sedgwick, small; defeat, 6,621 of 16,634 lost against 2,856
+  seen): the army marched at once and was round the church at 30 min, 11 minutes before the enemy, but formed on the
+  open crest (45-56 % of its infantry on grass all battle) and left the woods 350-450 north of the church empty; the
+  player went into them and fired from cover (2,837 lost against 1,511 seen from 50 to 90 min); the line was redrawn
+  at 49, 59 and 68 min. The church fell at 96 min with only a broken battery on it. Early's division (about 7,400
+  men) came in at 94 min on the Union flank, unknown to the AI until then; it was marched round to form one column,
+  which went in at 120-150 min and was called off at 167 min "loss budget spent" while the battle was already lost.
+  Be in the woods before him, keep a fresh brigade on the point, hold at low cost until the reinforcements come,
+  then strike with them from where they enter, together.
 - 2026-11-23, East Suffolk (attack the objective the player holds behind a stream, on a ridge, with field works;
   defeat, 17,067 of 17,284 lost against 2,383 seen): the grand battery was sent at 4 min to 1,000 from the
   objective, onto his trench line, before the infantry (for 20 minutes 7 of 9 batteries were our units nearest the
