@@ -39,12 +39,13 @@ DEFAULT_COLUMN = {
     "gather_tolerance": 160.0,
     "gather_timeout_s": 600.0,  # the advance starts after this, without the late ones (WIP22: 720 before, and waited)
     "gather_loss_go": 0.06,     # WIP22: the column lost this share of its men while gathering: it goes at once
-    "step": 150.0,              # the column advances by this much per step
+    "step": 200.0,              # the column advances by this much per step (WIP29: 150; doctrine 150 + 100 x aggr.)
     "step_ready": 0.8,          # share of the units within step_tolerance of the current step line to go on
     "step_tolerance": 150.0,
-    "step_timeout_s": 180.0,    # a step is forced after this, without the stragglers (WIP22: 150 before: 1 unit/s,
+    "step_timeout_s": 150.0,    # a step is forced after this, without the stragglers (WIP29: 180; WIP22: 150: 1 unit/s,
                                 # the median infantry speed, so half the column fell behind at every step)
-    "take_guns": False,         # WIP22: the batteries go to the grand battery (grand_battery.py), not to the groups
+    "take_guns": "smoothbore",  # WIP29: the smoothbore batteries go with the groups (close support, canister range);
+                                # the rifled ones stay in the grand battery (WIP22: False, all to the grand battery)
     "max_join": 1500.0,         # WIP22: only brigades within this of a gather spot join the column
     "max_brigades": 16,         # WIP22: at most this many brigades (Stones River: 25-40, too many to move together)
     "straggler": 700.0,         # WIP22: at a forced step (or the gather timeout) members farther than this from their
@@ -60,7 +61,21 @@ DEFAULT_COLUMN = {
     "cancel_wait_s": 180.0,     # TOO FEW or RECONSIDER this long at the charge line: cancelled
     "skirmish_out": 260.0,      # skirmishers this far out on each flank of the front rank
     "cavalry_back": 450.0,      # cavalry this far behind the charging rank
-    "battery_line": 1100.0,     # batteries of the column this far from the objective, on the flanks
+    "battery_line": 1100.0,     # batteries of the column this far from the objective, on the flanks (take_guns true)
+    # WIP29 (Gettysburg day 2, 2026-12-05, Marc: "the server only walks its troops forward in an assault without
+    # deploying them to fire or charge; a charge is called off at the first losses, so the AI hardly attacks; be
+    # faster and more decisive, accept losses to win an objective, above all a bold general; smoothbores closer to
+    # the infantry"). Measured: the column walked 1,250 -> 550 in 150 steps under fire without firing; its charge at
+    # 117 min (6 brigades) was walked back 60-240 s later by the strike module (any charge counted as a "strike" to
+    # walk back), and the column had ended at the charge, so nothing pressed it home.
+    "contact": 400.0,           # an enemy foot unit this near a front-rank brigade: the column stops and fires (PREPARE)
+    "advance_fire": 350.0,      # a member with enemy foot or horse this near fires instead of walking on
+    "gun_tolerance": 300.0,     # a column battery fires from where it stands while within this of its spot
+    "press_s": 300.0,           # after the charge the column PRESSES this long (doctrine 120 + 300 x aggressiveness)...
+    "press_morale": 0.3,        # ...with the members above this morale: charge again the nearest enemy...
+    "press_radius": 500.0,      # ...within this of the unit and 700 of the objective, else walk onto the objective
+    "cancel_lock": False,       # bold or reckless general (doctrine): the model's cancel is refused in ADVANCE/PREPARE...
+    "cancel_lock_loss": 0.3,    # ...unless the column has lost this share of its men or its morale is near cancel_morale
 }
 
 
@@ -137,6 +152,10 @@ class AssaultColumn:
             return ""
         if directive.get("cancel"):
             if self.active:
+                lock = self._cancel_locked(state)
+                if lock:
+                    self.active["refused"] = lock
+                    return "Assault column: the model's cancel refused (" + lock + ")"
                 self._end(state, "cancelled by you")
                 return "Assault column cancelled by the model"
             return ""
@@ -202,7 +221,7 @@ class AssaultColumn:
                 groups[gi]["skirm"].append(u["id"])
             elif u["kind"] == "Cavalry" and len(groups[gi]["cav"]) < 2:
                 groups[gi]["cav"].append(u["id"])
-            elif u["kind"] == "Artillery" and len(groups[gi]["guns"]) < 2 and self.cfg.get("take_guns", True):
+            elif u["kind"] == "Artillery" and len(groups[gi]["guns"]) < 2 and self._takes_gun(u):
                 groups[gi]["guns"].append(u["id"])
         now = float(state.get("time", 0.0))
         for g, dd in zip(groups, dirs):
@@ -218,6 +237,36 @@ class AssaultColumn:
                        "men0": sum(float(u["hp"]) for u in mine if u["id"] in taken)}
         return (f"Assault column on {obj[0]}: {len(chosen)} brigades in {len(groups)} group(s), gathering at "
                 f"{self.cfg['gather_distance']:.0f}")
+
+    def _cancel_locked(self, state):
+        """WIP29: a bold general's column in ADVANCE or PREPARE goes on: the model's cancel is refused while the
+        column keeps its morale and has lost less than cancel_lock_loss of its men. Returns the reason, or ''."""
+        a = self.active
+        if not (a and self.cfg.get("cancel_lock") and a["phase"] in ("advance", "prepare")):
+            return ""
+        mine, _ = split_units(state)
+        ids = {i for g in a["groups"] for i in g["inf"]}
+        inf = [u for u in mine if u["id"] in ids and unit_status(u) not in DEAD_STATUSES]
+        if not inf:
+            return ""
+        men = sum(float(u["hp"]) for u in inf)
+        avg = sum(float(u["morale"]) for u in inf) / len(inf)
+        lost = 1.0 - men / float(a.get("men0") or men or 1.0)
+        if lost >= float(self.cfg["cancel_lock_loss"]) or avg < float(self.cfg["cancel_morale"]) + 0.1:
+            return ""
+        return (f"bold general: the column goes on, {lost * 100:.0f} % of its men lost, morale {avg:.2f}; it stops "
+                f"by itself at {float(self.cfg['cancel_lock_loss']) * 100:.0f} % lost or morale "
+                f"{float(self.cfg['cancel_morale']) + 0.1:.2f}")
+
+    def _takes_gun(self, u):
+        """WIP29: take_guns true (every battery), "smoothbore" (only smoothbores, for close support) or false."""
+        tg = self.cfg.get("take_guns", True)
+        if isinstance(tg, str):
+            if tg.strip().lower() != "smoothbore":
+                return False
+            from battery import is_smoothbore
+            return is_smoothbore(u) and unit_status(u) == ""
+        return bool(tg)
 
     def _end(self, state, why):
         a = self.active
@@ -261,10 +310,15 @@ class AssaultColumn:
             d = dist + rg + float(self.cfg["cavalry_back"])
             spots[i] = (o[0] + dx * d + px * off, o[1] + dz * d + pz * off, o[0], o[1])
         gn = [i for i in g["guns"] if i in live_ids]
+        close = isinstance(self.cfg.get("take_guns"), str)
         for k, i in enumerate(gn):
             side = -1 if k % 2 == 0 else 1
-            d = max(float(self.cfg["battery_line"]), dist + rg)
-            spots[i] = (o[0] + dx * d + px * side * (half - 60), o[1] + dz * d + pz * side * (half - 60), o[0], o[1])
+            if close:
+                # WIP29: smoothbores on the flanks of the ranks, just behind the front: in canister range with it
+                d, lat = dist + rg / 2.0, half + 80.0
+            else:
+                d, lat = max(float(self.cfg["battery_line"]), dist + rg), half - 60
+            spots[i] = (o[0] + dx * d + px * side * lat, o[1] + dz * d + pz * side * lat, o[0], o[1])
         return spots
 
     # ---- each state --------------------------------------------------------------------------------------------
@@ -291,7 +345,7 @@ class AssaultColumn:
             if stats is not None:
                 stats[k] = stats.get(k, 0) + 1
 
-        if avg < float(self.cfg["cancel_morale"]) and a["phase"] != "charge":
+        if avg < float(self.cfg["cancel_morale"]) and a["phase"] not in ("charge", "press"):
             back = self._back(state, members, by_id)
             self._end(state, f"cancelled: the column's morale fell to {avg:.2f}")
             bump("assault columns cancelled (morale)")
@@ -313,8 +367,13 @@ class AssaultColumn:
                     if u["kind"] == "Infantry" and near <= float(self.cfg["step_tolerance"]):
                         reached += 1
                     if u["kind"] == "Artillery" and allow_fire:
-                        tgt = min(foes, key=lambda e: _d(_xz(e), o), default=None)
-                        if tgt is not None and near <= 200:
+                        # WIP29: the nearest enemy in its range; it fires while within gun_tolerance of its spot (a
+                        # battery re-sent 150 forward at every step spent the advance limbering)
+                        rng = float(u.get("range") or 900.0)
+                        inr = [e for e in foes if e["kind"] != "General" and unit_status(e) not in DEAD_STATUSES
+                               and _d(_xz(e), _xz(u)) <= rng]
+                        tgt = min(inr, key=lambda e: _d(_xz(e), _xz(u)), default=None)
+                        if tgt is not None and near <= float(self.cfg["gun_tolerance"]):
                             res.append({"cmd": "range_attack", "id": i, "target": tgt["id"], "auto": True})
                             continue
                     if near > 40:
@@ -394,6 +453,35 @@ class AssaultColumn:
                 a["phase"], a["since"], a["line"] = "advance", now, start
                 bump("assault columns gathered and advancing")
             out += res
+        fire_foes = [e for e in foes if e["kind"] in ("Infantry", "Cavalry") and unit_status(e) not in DEAD_STATUSES]
+
+        def near_enemy(u, r):
+            return min((e for e in fire_foes if _d(_xz(e), _xz(u)) <= r), key=lambda e: _d(_xz(e), _xz(u)),
+                       default=None)
+
+        def fire_instead(res):
+            """WIP29: a member with enemy foot or horse within advance_fire fires instead of walking on."""
+            out_ = []
+            for o_ in res:
+                u = by_id.get(o_["id"])
+                e = near_enemy(u, float(self.cfg["advance_fire"])) if u and u["kind"] == "Infantry" else None
+                if o_["cmd"] == "move" and e is not None:
+                    out_.append({"cmd": "range_attack", "id": o_["id"], "target": e["id"], "auto": True})
+                    bump("assault-column brigades firing on contact instead of walking on")
+                else:
+                    out_.append(o_)
+            return out_
+
+        if a["phase"] == "advance":
+            # WIP29: the front rank in contact: stop and fire now (PREPARE), not at a fixed 550 from the objective
+            fronts = [by_id[i] for g in a["groups"] for i in g["front"] if i in live_ids]
+            hit = [near_enemy(u, float(self.cfg["contact"])) for u in fronts]
+            hit = [e for e in hit if e is not None]
+            if hit:
+                a["phase"], a["since"] = "prepare", now
+                # the charge is judged where the enemy stands, not at the objective (he is out in front of it)
+                a["contact"] = (sum(e["x"] for e in hit) / len(hit), sum(e["z"] for e in hit) / len(hit))
+                bump("assault columns in contact: preparing by fire before the charge line")
         if a["phase"] == "advance":
             res, reached, total = to_spots(a["line"], allow_fire=True)
             closed = total and reached / total >= float(self.cfg["step_ready"])
@@ -412,9 +500,9 @@ class AssaultColumn:
                     a["line"], a["since"] = nxt, now
                     res, _, _ = to_spots(a["line"], allow_fire=True)
                     bump("assault column steps (every group on the same line)")
-            out += res
+            out += fire_instead(res)
         if a["phase"] == "prepare":
-            zone = self.zone(state)
+            zone = self.zone(state, a.get("contact"))
             if zone["verdict"] == "GO" or now - a["since"] >= float(self.cfg["prepare_max_s"]) and \
                     zone["own"] >= 0.75 * zone["enemy"]:
                 a["phase"] = "charge"
@@ -466,7 +554,46 @@ class AssaultColumn:
             bump("assault column general charges")
             if stats is not None:
                 stats["brigades charging in an assault column"] = stats.get("brigades charging in an assault column", 0) + n
-            self._end(state, f"charged with {n} units")
+            # WIP29: the column does not end at the charge: it PRESSES (charge again, walk onto the objective)
+            a["phase"], a["since"], a["charged_n"] = "press", now, n
+            a["pressed"] = {o_["id"]: (o_.get("target"), now) for o_ in out if o_["cmd"] == "charge"}
+        elif a["phase"] == "press":
+            ours = any(str(ob.get("name")) == str(a["objective"][0]) and ob.get("side") not in (None, "", "None")
+                       and ob.get("side") != state.get("playerSide") and ob.get("side") in ("North", "South")
+                       for ob in state.get("objectives") or [])
+            if ours or avg < float(self.cfg["press_morale"]) or now - a["since"] >= float(self.cfg["press_s"]):
+                why = ("pressed home: the objective is ours" if ours else
+                       f"pressed until its morale fell to {avg:.2f}" if avg < float(self.cfg["press_morale"]) else
+                       "pressed for its time")
+                bump("assault columns pressed home" if ours else "assault columns ended after pressing")
+                self._end(state, f"charged with {a.get('charged_n', 0)} units, {why}")
+                return set(), []
+            live_foes = [e for e in fire_foes if _d(_xz(e), o) <= 700.0]
+            pressed = a.setdefault("pressed", {})
+            k = 0
+            for g in a["groups"]:
+                for i in g["front"] + g["back"] + g["cav"]:
+                    if i not in live_ids or i in keep:
+                        continue
+                    u = by_id[i]
+                    if unit_status(u) == "melee":
+                        continue
+                    if u["morale"] < float(self.cfg["press_morale"]):
+                        out.append({"cmd": "hold", "id": i, "auto": True})
+                        continue
+                    tgt = min((e for e in live_foes if _d(_xz(e), _xz(u)) <= float(self.cfg["press_radius"])),
+                              key=lambda e: _d(_xz(e), _xz(u)), default=None)
+                    if tgt is not None:
+                        last = pressed.get(i)
+                        if last is None or last[0] != tgt["id"] or now - last[1] >= 60.0:
+                            out.append({"cmd": "charge", "id": i, "target": tgt["id"], "auto": True})
+                            pressed[i] = (tgt["id"], now)
+                            bump("assault-column charges renewed while pressing")
+                    elif not live_foes:
+                        off = (k - 1) * 90.0
+                        k += 1
+                        out.append({"cmd": "move", "id": i, "x": round(o[0] + off, 1), "z": round(o[1], 1),
+                                    "auto": True})
         ids = {o_["id"] for o_ in out}
         return ids | set(take), [o_ for o_ in out if o_["cmd"] != "_keep"]
 
@@ -481,7 +608,7 @@ class AssaultColumn:
                             "fx": round(fx, 1), "fz": round(fz, 1), "auto": True})
         return {o["id"] for o in out}, out
 
-    def zone(self, state):
+    def zone(self, state, at=None):
         """The zone count of charge_zone for the defenders (enemy within 600 of the objective, their morale, fresh
         reserves), with YOUR side counted as the whole column at the charge line (its charging rank stands 160
         behind the front rank, so beyond 600 of the objective)."""
@@ -489,8 +616,11 @@ class AssaultColumn:
         a = self.active
         mine, foes = split_units(state)
         o = {"x": a["objective"][1], "z": a["objective"][2], "kind": "Point", "hp": 0, "morale": 0.0, "id": -1}
-        z = charge_zone(o, mine, foes)
         reach = float(self.cfg["charge_distance"]) + float(self.cfg["rank_gap"]) + 150.0
+        if at is not None:                                # WIP29: in contact: the zone round the enemy met
+            o = dict(o, x=float(at[0]), z=float(at[1]))
+            reach = float(self.cfg["contact"]) + float(self.cfg["rank_gap"]) + 150.0
+        z = charge_zone(o, mine, foes)
         ids = self.members()
         own = sum(float(u["hp"]) for u in mine if u["id"] in ids and u["kind"] in ("Infantry", "Cavalry")
                   and unit_status(u) not in DEAD_STATUSES and u["morale"] >= NO_CHARGE_MORALE
@@ -512,9 +642,19 @@ class AssaultColumn:
                             + ", ".join(f"#{i}" for i in g["front"] if i in live)
                             + "; charging rank " + (", ".join(f"#{i}" for i in g["back"] if i in live) or "none"))
             line = f", front rank {a['line']:.0f} from it" if a.get("line") else ""
+            extra = ""
+            if a["phase"] == "press":
+                extra = (" PRESSING after the charge: the brigades charge again the nearest defenders and walk onto "
+                         "the objective; send your fresh brigades in behind them.")
+            if self.cfg.get("cancel_lock") and a["phase"] in ("advance", "prepare"):
+                extra += (" BOLD GENERAL: your cancel is refused unless the column has lost "
+                          f"{float(self.cfg['cancel_lock_loss']) * 100:.0f} % of its men or its morale falls under "
+                          f"{float(self.cfg['cancel_morale']) + 0.1:.2f}.")
+            if a.get("refused"):
+                extra += f" (Your last cancel was refused: {a['refused']}.)"
             out.append(f"ASSAULT COLUMN on {a['objective'][0]}: phase {a['phase'].upper()}{line}. Groups: "
                        + " | ".join(desc) + ". The server moves these units; send \"assault_column\": "
-                       "{\"cancel\": true} to stop it. A fallback order of yours still applies.")
+                       "{\"cancel\": true} to stop it. A fallback order of yours still applies." + extra)
         elif self.last:
             out.append(f"ASSAULT COLUMN: the last one ended ({self.last}).")
         if offer and not a:

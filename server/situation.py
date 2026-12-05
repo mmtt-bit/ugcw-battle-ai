@@ -18,7 +18,26 @@ DEFAULT_POSTURE = {
     "attack_ratio": 1.25,   # your strength / enemy strength at or above this: attack
     "defend_ratio": 0.80,   # at or below this: defend
     "local_radius": 800,    # units around an objective counted as "there"
+    "occupy_distance": 1000.0,  # WIP27: the infantry's centre this far from the objective it must hold: OCCUPY
 }
+
+
+def far_objective(objectives, mine, ai_side, distance):
+    """WIP27 (Salem Church 2026-12-04): the objective we hold that the battle turns on (the only one, or the one
+    worth the most), when our infantry's centre stands more than `distance` from it; else None. At 2 min the army
+    stood 2,000+ west of the church and the posture said "HOLD: stay in your positions", the objective "one steady
+    brigade"."""
+    held = [o for o in objectives or [] if o.get("side") == ai_side]
+    foot = [u for u in mine if u["kind"] == "Infantry" and not u.get("offmap")]
+    if not held or not foot:
+        return None
+    key = max(held, key=lambda o: o.get("victoryPoints") or 0)
+    if len(held) > 1 and (key.get("victoryPoints") or 0) < 0.5 * sum(o.get("victoryPoints") or 0 for o in held):
+        return None          # several objectives of similar weight: no single one to march the army to
+    cx = sum(u["x"] for u in foot) / len(foot)
+    cz = sum(u["z"] for u in foot) / len(foot)
+    d = math.hypot(cx - key["x"], cz - key["z"])
+    return (key, d) if d > distance else None
 
 
 def strength(units):
@@ -152,9 +171,15 @@ def situation_lines(state, objectives, stale=False, cfg=None, posture_override=N
     # WIP18 (Iuka 2026-11-17): no enemy seen yet is not "you outnumber the enemy": the defender pulled its
     # brigades out of their works at minute 0 to "advance"
     held_all = bool(objectives) and all(o.get("side") == ai_side for o in objectives)
+    occupy = far_objective(objectives, mine, ai_side, float(cfg["occupy_distance"])) if foes_s <= 0 else None
     if foes_s <= 0 and held_all:
         posture = ("HOLD: no enemy seen yet and you hold every objective. Stay in your positions and field works, "
                    "scout with cavalry and skirmishers, and let the enemy show his strength and direction first.")
+    if occupy:
+        posture = (f"OCCUPY: no enemy seen yet, and your infantry stands {occupy[1]:,.0f} from {occupy[0].get('name')}, "
+                   "the objective the battle turns on. March the whole infantry there now, skirmishers ahead, and "
+                   "form on the cover round it (KEY GROUND) before he arrives; a line built after the contact is "
+                   "built under fire.")
     # WIP18 (Perryville 2026-11-17): the player wins by holding an objective you do not hold: outnumbered or not,
     # waiting in cover loses the battle (the model defended the woods for 55 minutes and lost)
     from goals import must_take
@@ -216,6 +241,8 @@ def situation_lines(state, objectives, stale=False, cfg=None, posture_override=N
                 remote = centre is not None and math.hypot(centre[0] - ox, centre[1] - oz) > 1.5 * radius
                 covered = any(u["kind"] == "Infantry" for u in near_m)
                 advice = garrison_advice(ratio, mode, str(o.get("name")) in needed or not needed, remote, covered)
+                if occupy and occupy[0] is o:
+                    advice = "OCCUPY: the whole infantry goes there before the enemy (KEY GROUND)"
         elif not _reach(o, state, mine)[0]:
             ok, near, left = _reach(o, state, mine)
             advice = ("OUT OF REACH: " + (f"nearest fit brigade {near:.0f} away" if near is not None else

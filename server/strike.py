@@ -73,11 +73,15 @@ class Striker:
                             "strike": "back"})
         for uid in [k for k, m in self.mem.items() if m.get("back") and now - m["t"] > float(self.cfg["cooldown_s"])]:
             self.mem.pop(uid, None)
-        # the model's own charges count as strikes (cooldown, walk back)
+        # the model's own charges (and the assault column's) count for the cooldown only. WIP29 (Gettysburg
+        # 2026-12-05): they were walked back too: the column's charge of 6 brigades at 117 min was pulled back to
+        # its start 60-240 s later ("strike": "back"), every charge of the model as well. Only the server's own
+        # opportunity strikes walk back.
         for o in orders:
-            if o.get("cmd") in ("charge", "attack") and o.get("id") in by_id and o["id"] not in self.mem:
+            if o.get("cmd") in ("charge", "attack") and o.get("id") in by_id and o["id"] not in self.mem \
+                    and o.get("strike") != "go":
                 u = by_id[o["id"]]
-                self.mem[o["id"]] = {"t": now, "origin": (u["x"], u["z"]), "target": o.get("target"), "back": False}
+                self.mem[o["id"]] = {"t": now, "origin": (u["x"], u["z"]), "target": o.get("target"), "back": True}
         if not self.cfg["auto"]:
             return out
         n = 0

@@ -1,5 +1,118 @@
 # Changelog
 
+## Unreleased (WIP27, after 0.1.5-beta)
+
+### WIP30 (2026-12-05: artillery fires over friendly units)
+Server only. Marc: in the game friendly infantry does not block artillery fire. The server treated a friendly unit
+across a battery's line of fire as masking it: it refused the battery's counter-battery and focus shots, moved
+"masked" batteries sideways, and listed them under FIRE MASKED. Now a battery is never masked (fire.masker,
+fire.ARTILLERY_MASKED = False to restore the old behaviour; assault.lane_blocked, prompting.lane_blocker and
+spot_is_clear ignore artillery). Infantry fire is still masked by a friendly unit in front. game_rules.md and
+strategy.md say so (old texts in server/old/*.2026-12-05b.md); tests/test_wip30.py, smoke test adapted.
+
+### WIP29 (2026-12-05, Gettysburg days 1 and 2: assaults that fire, charge and press home)
+Server only. Marc: "the server only walks its troops forward in an assault without deploying them to fire or
+charge; a charge is called off very quickly at the first losses, so the AI hardly ever attacks. It must be faster;
+it attacked the weak point but its assault failed. The rifled guns made no counter-battery fire; the smoothbores
+could support the attack closer to the infantry. More decisive in attack, accepting losses to win an objective,
+above all a bold general." Day 2 (bold general 0.75, WIP28): defeat, 15,018 of 25,399 lost against 4,111 seen.
+Measured on battle-20261205-105901.jsonl and battle-20261204-161157.jsonl:
+- The column walked 1,250 -> 550 from the objective in 150 steps with move orders, under fire, without firing; the
+  model cancelled one at 750 (50 min).
+- The charge of 6 brigades at 117 min was walked back 60-240 s later ("strike": "back"): strike.py registered every
+  charge (the model's, the column's) as a strike to walk back. The column had ended at the charge: nothing pressed.
+- Rifled batteries with an enemy battery in range: 27 and 90 states with a clear shot, 207 and 197 refused as
+  masked (109 by our own batteries: 140-180 wide at 90 apart; 61 by infantry, the guard among them).
+
+Changes:
+- strike.py: only the server's own opportunity strikes walk back.
+- column.py: steps 200 (doctrine 150-250); fire instead of walking on (enemy within 350); contact (400) ends the
+  advance: PREPARE there, zone judged round the enemy met; doctrine prepare time 420 - 300 x a; after the charge a
+  PRESS phase (charge again within 500, walk onto the objective; ends on the objective ours, morale < 0.3 or
+  press_s); bold general (>= 0.65): the model's cancel refused until 30 % lost or morale near the cancel line;
+  the smoothbore batteries go with the column, on the flanks just behind the front, firing within 300 of their
+  spot (no re-limbering at every step); the grand battery keeps the rifled ones (column members are busy for it).
+- grand_battery.py: spacing at least the widest battery + 30; the guard on the flank nearer the enemy.
+- strategy.md (column steps, press, bold general, lesson), game_rules.md (column, strike, guard); old texts in
+  server/old/*.2026-12-05.md; config.json; docs/configuration.md; tests/test_wip29.py (8), smoke and WIP28 tests
+  adapted (the column presses instead of ending; the guard's place).
+- Replayed (open loop) on the day-2 log: 0 errors.
+
+### WIP28 (2026-12-04, Second Winchester: a grand battery that stays put, a general for the scenario)
+Server only (the WIP27 DLL is unchanged). Marc's report on Second Winchester (the AI, South, attacks Winchester and
+the Military Post; defeat, 16,828 of 17,781 lost against 9,250 seen; model Sonnet; WIP27 DLL with the 0.1.5
+server): good flank attacks and a late massive charge, but far too passive, attacks very late, the charge stopped as
+soon as he pulled back, and the artillery repositioned all the time, the batteries in each other's way, hardly
+firing. His asks: keep a brigade to protect a grand battery and stop moving it; favour an aggressive general in
+attack scenarios and a careful one in defence. Measured on battle-20261204-120413.jsonl:
+- The plugin's schedule works (5 groups for the AI, times right), but startFormation is (0, 0): the entry point is
+  now the units' own positions.
+- The general was a random careful one (0.26, budget 27 %): assaults refused or cancelled for 3 hours; the only
+  assault that contested Winchester (3:12, 3,101 against 2,618) was dropped at 3:20 "loss budget spent" (29 %),
+  then four hours of losses on the defensive.
+- At 4 min both towns (2,800 and 4,400 away) were OUT OF REACH ("do not march across the map, hold what you
+  hold") though the AI held nothing: pocket.reach_max 2500.
+- The grand battery gave 269 moves to 5 batteries, 108 to a spot more than 150 from the previous one (open-loop
+  replay): line dropped when a spot became "exposed", new line up to 3,000 from the objective, target changes,
+  spots recomputed from the batteries still on the way, the model's "unpack and fire" overridden next turn.
+
+Changes:
+- grand_battery.py: the line is kept until an enemy comes within min_enemy of it (or the target leaves
+  retarget_reach); each battery keeps its own slot; a settled battery stays min_stay_s; a battery the model orders
+  is left to it release_s (300) and its range_attack kept; hold_s 600; spacing 90; GUARD: an unsupported line gets
+  the nearest free fit brigade 150 in front of it. Replay: re-sitings 108 -> 33 (5 new lines, 3 close-ins in 8.5 h).
+- temperament.py: scenario_role / role_aggressiveness; planner set_role_temperament on the first state;
+  doctrine.aggressiveness "scenario" (new default: middle of the role's range) and "random" drawn in the role's
+  range (temperament.by_role, role_ranges). Replay: "attack scenario, bold general (0.78)". The LOSS BUDGET SPENT
+  line now says that a winning assault in contact is not a new assault: follow the enemy onto the objective.
+- pocket.reachable: reach_max only while the AI holds an objective.
+- schedule.py: entry point from the units when start is (0, 0).
+- strategy.md (lesson), game_rules.md (grand battery kept, guard; temperament by role); old texts in
+  server/old/*.2026-12-04b.md; config.json; docs/configuration.md; tests/test_wip28.py (9), test_wip20 adapted.
+
+### WIP27 (2026-12-04, Salem Church: plan the defence before the contact, know your reinforcements)
+Plugin (one new class, one line in Snapshot) and server. Marc's report on Salem Church (the AI holds the church
+against Sedgwick; defeat, 6,621 of 16,634 lost against 2,856 seen): the AI let him take good ground round the church
+and fire from the woods on brigades in the open; his guns reinforced his weaker sector; the AI's reinforcements came
+late and went into one assault only, not kept up. Measured on battle-20261204-091528.jsonl:
+- The army reached the church in time (6,700 men within 500 at 30 min, the enemy within 800 at 41 min) but formed
+  on the open crest: 45-56 % of its infantry on grass all battle; his infantry in forest rose from ~15 % to ~38 %.
+  The church is open grass with woods 200-450 away on five sides. The line was redrawn at 49, 59 and 68 min.
+- At 2 min the server said "HOLD: stay in your positions" and, for the church, "one steady brigade", with the army
+  2,000 west of it.
+- The AI did not know it would be reinforced: Early's division (~7,400 infantry, a battery, a wagon) came in at
+  94 min at the south-east edge, 3.8 km from the church, on the Union flank. The church fell at 96 min. The
+  newcomers were pulled north-west to form one column (ordered ~107, cancelled 112, relaunched 120, PREPARE 145),
+  called off at 167 min "loss budget spent" while only retaking the church could save a draw.
+- The game keeps the schedule in ReinforcementsController (Reinforcement.Data: side, fireTime against
+  BattleLogic.BattleTime, isFired, startFormation, prefabUnits[].initData), read with the new tools/dllmeta.py.
+
+Changes:
+- Plugin: new Reinforcements.cs (Reinforcements.Describe: the AI side's groups from ReinforcementsController,
+  fallback the mission's UnitActionMove objects; cached 5 s; logged when it changes), Snapshot.cs sends it as
+  "reinforcements". The player's reinforcements are never sent. See plugin/INSTALL.txt.
+- New schedule.py: REINFORCEMENTS EXPECTED (when, where, what, distance and march time to the objectives and the
+  army, entering on the enemy's side or not) and PLAN WITH THEM (hold at low cost until they come, then strike
+  together from where they enter while the line attacks).
+- New key_ground.py: KEY GROUND round each objective held: per sector the near edge of the cover within 650, rifle
+  range of the point, facing the enemy (guessed before he is seen), YOURS / BESIDE IT IN THE OPEN / ENEMY'S / EMPTY
+  with the race (TOO LATE: do not go); before the contact, the open-point warning and the 650 limit.
+- situation.py: posture OCCUPY (no enemy seen, infantry more than posture.occupy_distance from the objective the
+  battle turns on), and OCCUPY advice in OBJECTIVES instead of "one steady brigade".
+- temperament.py / goals.player_wins_now: the loss budget stops no assault while the player's victory is met right
+  now (balanced or bolder generals; a careful one keeps his army).
+- New history.py / history.md: HISTORY in the cached system prompt (curated note for Salem Church, a generic
+  reminder for other battles).
+- tactics.py FRESH ARRIVALS: from where they stand, not marched round. strategy.md (PLAN BEFORE THE CONTACT,
+  reinforcements known in advance, KEY WOODS, one step back at most, a fresh brigade on the point, lesson),
+  game_rules.md (OCCUPY, REINFORCEMENTS EXPECTED, KEY GROUND, budget when lost); previous texts in
+  server/old/*.2026-12-04.md. config.json: schedule, key_ground, posture.occupy_distance.
+- Replayed (open loop) on the Salem Church log: 0 errors; at 2.6 min the posture is OCCUPY and KEY GROUND names
+  the woods east, south-east and north-east of the church (enemy guessed from the east); at 60 min it shows the
+  north woods held by Bartlett and Brown and Wofford on the grass beside the south-east wood. Prompt +6 % (10,709
+  chars per turn against 10,100) without the schedule, which adds about 700 chars while a group is due.
+- Tests: tests/test_wip27.py (15).
+
 ## 0.1.5-beta (2026-12-02)
 
 Nine work-in-progress builds (WIP18 to WIP26), each made after a recorded battle: Perryville, Iuka, Fredericksburg,

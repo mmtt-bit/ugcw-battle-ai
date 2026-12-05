@@ -24,6 +24,7 @@ namespace UgcwAi
 			jobject["battleGoals"] = MissionGoals.Describe();
 			jobject["briefing"] = MissionGoals.Briefing();
 			jobject["reflexEvents"] = Reflexes.DrainEvents();   // what the in-game reflexes did since the last turn
+			jobject["reinforcements"] = Reinforcements.Describe();   // WIP27: the AI side's scheduled reinforcements
 			UnitExtras.WriteRoot(jobject);
 			JArray jarray = new JArray();
 			for (int i = 0; i < instance.unitsCount; i++)

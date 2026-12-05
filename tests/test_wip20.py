@@ -83,11 +83,19 @@ class Pocket(unittest.TestCase):
         self.assertTrue(reachable(OBJ, st(near, left=6000))[0])
 
     def test_out_of_reach_objective_advice(self):
+        # WIP28: distance alone puts an objective out of reach only while the AI holds another one
+        lost = dict(OBJ, side="North")
+        held = dict(OBJ, name="Ford", x=6000, z=500, side="South")
+        s = st([u(1, "Infantry", "South", 6000, 0), u(9, "Infantry", "North", 7000, 0)], objectives=[lost, held])
+        lines = situation_lines(s, [lost, held])
+        self.assertTrue(any("OUT OF REACH" in l for l in lines), lines)
+        self.assertFalse(any("RETAKE TARGET" in l for l in lines))
+
+    def test_far_objective_in_reach_when_the_ai_holds_nothing(self):
         lost = dict(OBJ, side="North")
         s = st([u(1, "Infantry", "South", 6000, 0), u(9, "Infantry", "North", 7000, 0)], objectives=[lost])
         lines = situation_lines(s, [lost])
-        self.assertTrue(any("OUT OF REACH" in l for l in lines), lines)
-        self.assertFalse(any("RETAKE TARGET" in l for l in lines))
+        self.assertFalse(any("OUT OF REACH" in l for l in lines), lines)
 
 
 class Strikes(unittest.TestCase):

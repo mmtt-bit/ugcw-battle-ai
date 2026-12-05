@@ -21,7 +21,38 @@ DEFAULT_TEMPERAMENT = {
     "budget": [0.2, 0.33, 0.5],     # share of the army's men accepted lost at aggressiveness 0, 0.5 and 1
     "reckless_from": 0.7,           # at or above: the budget does not stop new assaults
     "careful_under": 0.4,
+    # WIP28 (Second Winchester 2026-12-04, Marc: "in an attack scenario like this one, the mod should favour an
+    # aggressive AI general, and a careful one in defence scenarios"). The random draw gave a careful general (0.26,
+    # budget 27 %) the attack on Winchester: it refused assaults for three hours and stopped at 29 % lost, just as its
+    # only assault was contesting the town. With doctrine.aggressiveness "random" (or "scenario") the general is now
+    # drawn at the start of each battle in the range of the AI's role: attack (it holds no objective), defence (it
+    # holds them all) or mixed. "scenario" takes the middle of the range instead of a draw.
+    "by_role": True,
+    "role_ranges": {"attack": [0.65, 0.9], "defence": [0.2, 0.45], "mixed": [0.35, 0.75]},
 }
+
+
+def scenario_role(state):
+    """WIP28: 'attack' when the AI holds none of the objectives, 'defence' when it holds them all, else 'mixed'."""
+    player = (state or {}).get("playerSide")
+    objs = [o for o in (state or {}).get("objectives") or [] if isinstance(o, dict)]
+    if not objs or player is None:
+        return "mixed"
+    ours = [o for o in objs if o.get("side") in ("North", "South") and o.get("side") != player]
+    if not ours:
+        return "attack"
+    if len(ours) == len(objs):
+        return "defence"
+    return "mixed"
+
+
+def role_aggressiveness(role, mode, cfg=None, rng=None):
+    """WIP28: the aggressiveness for this role: a draw in its range ("random") or its middle ("scenario")."""
+    cfg = {**DEFAULT_TEMPERAMENT, **(cfg or {})}
+    lo, hi = ((cfg.get("role_ranges") or {}).get(role) or cfg["random_range"])[:2]
+    if mode == "scenario":
+        return round((float(lo) + float(hi)) / 2.0, 2)
+    return round((rng or random).uniform(float(lo), float(hi)), 2)
 
 
 def draw(cfg=None, rng=None):
@@ -58,13 +89,17 @@ def budget(a, cfg=None):
     return b0 + (b5 - b0) * (a / 0.5) if a <= 0.5 else b5 + (b1 - b5) * ((a - 0.5) / 0.5)
 
 
-def spent(a, lost_share, cfg=None):
-    """True when the loss budget is spent and this general stops launching assaults."""
+def spent(a, lost_share, cfg=None, lost_anyway=False):
+    """True when the loss budget is spent and this general stops launching assaults.
+    WIP27 (Salem Church): not while the battle is lost anyway (the player's victory is met now), except for a
+    careful general, who keeps his army for the campaign."""
     cfg = {**DEFAULT_TEMPERAMENT, **(cfg or {})}
+    if lost_anyway and a >= float(cfg["careful_under"]):
+        return False
     return a < float(cfg["reckless_from"]) and lost_share >= budget(a, cfg)
 
 
-def temperament_lines(a, lost_share, cfg=None):
+def temperament_lines(a, lost_share, cfg=None, lost_anyway=False):
     cfg = {**DEFAULT_TEMPERAMENT, **(cfg or {})}
     if not cfg["enabled"]:
         return []
@@ -90,8 +125,14 @@ def temperament_lines(a, lost_share, cfg=None):
                 "grand battery firing first); one decisive, prepared assault, not five small ones. Cancel it when it "
                 "costs more than three times the enemy's losses over ten minutes, and do not relaunch on the same side "
                 "within twenty minutes unless the defence there has weakened.")
-    if spent(a, lost_share, cfg):
+    if lost_anyway and a >= float(cfg["careful_under"]) and lost_share >= b and a < float(cfg["reckless_from"]):
+        body += (f" The budget is spent ({lost_share * 100:.0f} %) BUT the battle is lost as it stands: the budget "
+                 "stops nothing now. One assault with everything fit that can still reach the objective, kept going "
+                 "while it trades at least one for one; call it off only when it cannot arrive in time.")
+    elif spent(a, lost_share, cfg):
         body += (f" LOSS BUDGET SPENT ({lost_share * 100:.0f} % lost): no new assault (the server refuses a new "
                  "assault column); keep what remains on good ground, pull the broken brigades out, take only what is "
-                 "offered (an empty objective, a shaken unit).")
+                 "offered (an empty objective, a shaken unit). An assault already in contact that is winning (its "
+                 "enemy falling back, the exchange at least one for one) is not a new assault: keep it going and "
+                 "follow the enemy onto the objective.")
     return [head + body]

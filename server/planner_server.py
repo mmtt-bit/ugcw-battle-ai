@@ -72,6 +72,8 @@ from reinforce import Reinforcer
 from edge import EdgeGuard
 from approaches import approach_lines
 from attack_mass import AttackMass
+from schedule import DEFAULT_SCHEDULE, ArrivalSchedule      # WIP27
+from key_ground import DEFAULT_KEY_GROUND, key_ground_lines    # WIP27
 import situation as situation_mod
 from situation import situation_lines, stalemate_lines
 from supply import DEFAULT_SUPPLY, set_known_foes, supply_orders
@@ -282,6 +284,8 @@ DEFAULT_CONFIG = {
         "log_usage": True,             # print the tokens of every call and the battle total
     },
     "assault": dict(DEFAULT_ASSAULT),   # assault group and attack plan on an objective, see assault.py
+    "schedule": dict(DEFAULT_SCHEDULE),       # WIP27: REINFORCEMENTS EXPECTED (needs the WIP27 DLL), see schedule.py
+    "key_ground": dict(DEFAULT_KEY_GROUND),   # WIP27: KEY GROUND round the objectives we hold, see key_ground.py
     "relief": dict(DEFAULT_RELIEF),
     "generals": dict(DEFAULT_GENERALS),
     "final_charge": dict(DEFAULT_FINAL),             # last-minutes mass charge on the objective, see final_charge.py
@@ -397,12 +401,14 @@ def load_config(path="config.json"):
     return config
 
 
-def apply_doctrine(config):
+def apply_doctrine(config, value=None):
     """doctrine.aggressiveness (0 careful .. 1 aggressive) sets several settings at once; 0.5 gives the defaults.
     WIP22: "random" draws a new general (temperament.random_range) each time this runs: at the start and after
     every battle. The value in force is kept in doctrine.current (temperament.py reads it)."""
     doc = config.setdefault("doctrine", {})
-    a = doc.get("aggressiveness")
+    a = doc.get("aggressiveness") if value is None else value      # WIP28: value = this battle's general
+    if isinstance(a, str) and a.strip().lower() == "scenario":
+        a = 0.5                                   # WIP28: until the role is known (first state of the battle)
     if isinstance(a, str) and a.strip().lower() == "random":
         a = temperament_mod.draw(config.get("temperament"))
         print(f"Doctrine: a new general for this battle, {temperament_mod.label(a)} (aggressiveness {a:.2f})")
@@ -437,6 +443,10 @@ def apply_doctrine(config):
     put("column", "cancel_morale", round(0.55 - 0.2 * a, 2))    # WIP22: 0.45 at 0.5; a bold column goes on longer
     put("column", "cancel_wait_s", round(120 + 120 * a))         # WIP22: 180 at 0.5
     put("column", "charge_floor", round(1.0 - 0.5 * a, 2))      # WIP22: 0.75 at 0.5
+    put("column", "step", round(150 + 100 * a))                 # WIP29: 225 at 0.75, faster for a bold general
+    put("column", "prepare_max_s", round(420 - 300 * a))        # WIP29: 270 at 0.5, 195 at 0.75 of fire before deciding
+    put("column", "press_s", round(120 + 300 * a))              # WIP29: 345 at 0.75 of pressing after the charge
+    put("column", "cancel_lock", a >= 0.65)                     # WIP29: a bold general's column is not called off
     put("plan", "abandon_ratio", round(0.65 - 0.3 * a, 2))      # WIP22: 0.5 at 0.5 (the default)
     put("plan", "resume_ratio", round(0.95 - 0.3 * a, 2))       # WIP22: 0.8 at 0.5
     return config
@@ -554,6 +564,7 @@ class Commander:
         self.reinforcer = Reinforcer(config.get("reinforce"))     # WIP24
         self.edge = EdgeGuard(config.get("edge"))                 # WIP25
         self.attack_mass = AttackMass(config.get("attack_mass"))   # WIP26
+        self.schedule = ArrivalSchedule(config.get("schedule"))   # WIP27: our own reinforcements, from the game
         self.model_clock = {}        # WIP24: unit id -> battle time of the model's last order for it
         self.exchange = ExchangeTracker(config.get("exchange"))   # WIP14: exchange of fire per sector
         self.threat_mem = {}      # WIP14: flank / battery threat -> battle time of the last order
@@ -693,6 +704,8 @@ class Commander:
         self.reinforcer.reset()                            # WIP24
         self.edge.reset()                                  # WIP25
         self.attack_mass.reset()                           # WIP26
+        self.schedule.reset()                              # WIP27
+        self.role_set = False                              # WIP28: temperament drawn for the scenario's role
         self.model_clock = {}
         self.escort_lines = []
         self.exchange.reset()
@@ -748,6 +761,8 @@ class Commander:
         self.remember_foes(state)
         self.exchange.update(state)
         self.note_arrivals(state)
+        self.schedule.update(state)       # WIP27
+        self.set_role_temperament(state)  # WIP28
 
     def remember_foes(self, state):
         """Last known position of every enemy unit seen, for what is out of sight now (fog of war)."""
@@ -764,7 +779,7 @@ class Commander:
     def finish_battle(self, game_result, objectives, log_path, goals=None, result_kind=None):
         """Close the battle in progress: print the report, save it and update the scoreboard."""
         doc = self.config.get("doctrine") or {}
-        if str(doc.get("aggressiveness") or "").lower() == "random" and game_result is not None:
+        if str(doc.get("aggressiveness") or "").lower() in ("random", "scenario") and game_result is not None:
             self.config = apply_doctrine(self.config)        # WIP22: a new general for the next battle
             self.column.cfg.update(self.config.get("column") or {})
         pending, self.pending_phase = getattr(self, "pending_phase", None), None
@@ -883,7 +898,16 @@ class Commander:
         lines += economy_lines(state, self.config.get("ammo_economy"))
         # WIP22: the general's temperament settles objective against losses; grand battery and recon reports
         lines += temperament_mod.temperament_lines(temperament_mod.current(self.config), self.lost_share(),
-                                                   self.config.get("temperament"))
+                                                   self.config.get("temperament"), self.lost_anyway(state))
+        # WIP27 (Salem Church): our own reinforcements (when, where, how many) and the ground round what we hold
+        try:
+            from supply import known_enemies
+            known = known_enemies([u for u in state["units"] if u["side"] == state["playerSide"]])
+            lines += self.schedule.lines(state, objectives or [], known)
+            if not stale:
+                lines += key_ground_lines(state, self.terrain, objectives or [], self.config.get("key_ground"), known)
+        except Exception as e:                            # never let the analysis stop a turn
+            print(f"  key ground / schedule: {e!r}")
         lines += self.grand_battery.lines() + self.recon.lines() + self.reinforcer.lines() + self.attack_mass.lines()
         # WIP26: where to attack an objective the player holds (streams, works, climbs, woods, enemy on each side)
         if not (self.plan_info and self.plan_info.get("mode") in ("DEFEND", "TRADE")):
@@ -1270,6 +1294,30 @@ class Commander:
                                                                     ("ammo", "supply", "mount"))] + new
         return economy_filter(orders, state, self.config.get("ammo_economy"), self.stats)
 
+    def set_role_temperament(self, state):
+        """WIP28: with doctrine.aggressiveness "random" or "scenario", the general of this battle is chosen for the AI's
+        role (attack, defence, mixed: temperament.scenario_role) on its first state, and the server's thresholds
+        follow (apply_doctrine)."""
+        if getattr(self, "role_set", False):
+            return
+        self.role_set = True
+        doc = self.config.get("doctrine") or {}
+        mode = str(doc.get("aggressiveness") or "").strip().lower()
+        tcfg = self.config.get("temperament") or {}
+        if mode not in ("random", "scenario") or tcfg.get("by_role", True) is False:
+            return
+        role = temperament_mod.scenario_role(state)
+        a = temperament_mod.role_aggressiveness(role, mode, tcfg)
+        self.config = apply_doctrine(self.config, a)
+        self.column.cfg.update(self.config.get("column") or {})
+        self.role = role
+        print(f"Doctrine: {role} scenario, {temperament_mod.label(a)} general for this battle (aggressiveness {a:.2f})")
+
+    def lost_anyway(self, state):
+        """WIP27: the player's victory is met right now (the battle is lost unless something changes)."""
+        from goals import player_wins_now
+        return player_wins_now((state or {}).get("battleGoals") or self.goals)
+
     def lost_share(self):
         rep = self.report
         if rep is None or not getattr(rep, "own_start", 0):
@@ -1300,7 +1348,7 @@ class Commander:
         busy = (set(self.assault_groups) | set(self.cav_foot.tracks) | self.escort.escort_ids()
                 | self.striker.busy_ids())
         try:
-            busy |= set(self.column.members()) - {u["id"] for u in state["units"] if u["kind"] == "Artillery"}
+            busy |= set(self.column.members())      # WIP29: its smoothbores too (close support), not the grand battery
         except (AttributeError, TypeError):
             pass
         if self.withdrawal.active():
@@ -1875,7 +1923,8 @@ class Commander:
                     directive = parse_column(load_answer(raw))
                     a_now = temperament_mod.current(self.config)
                     if (directive and not directive.get("cancel") and not self.column.active
-                            and temperament_mod.spent(a_now, self.lost_share(), self.config.get("temperament"))):
+                            and temperament_mod.spent(a_now, self.lost_share(), self.config.get("temperament"),
+                                                      self.lost_anyway(state))):
                         msg = (f"Assault column refused: loss budget spent ({self.lost_share() * 100:.0f} % lost, "
                                f"{temperament_mod.label(a_now)} general)")
                         self.stats["assault columns refused (loss budget spent)"] = \

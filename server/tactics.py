@@ -337,7 +337,8 @@ def arrivals_lines(state, mem, cfg=None):
     return [f"FRESH ARRIVALS: {ids} came onto the field near ({fx:.0f}, {fz:.0f}). The nearest end of the enemy "
             f"line is #{end['id']} at ({end['x']:.0f}, {end['z']:.0f}), {d:.0f} from them: sent together against "
             "that end, they take the enemy line in the flank (fire from the side costs a line several times the "
-            "morale of fire from the front). Commit them together and now, not one by one."]
+            "morale of fire from the front). Commit them together and now, from where they stand, not one by one and not "
+            "marched round to join the army first."]
 
 
 def breach_lines(state, mem, cfg=None):

@@ -350,7 +350,10 @@ def melee_good(u, e):
 
 
 def lane_blocked(u, target, mine):
-    """The friendly unit standing in the straight line of fire from u to target, or None."""
+    """The friendly unit standing in the straight line of fire from u to target, or None (never for artillery,
+    which fires over friendly units: WIP30)."""
+    if u.get("kind") == "Artillery":
+        return None
     for f in mine:
         if f["id"] == u["id"] or unit_status(f) in DEAD_STATUSES:
             continue
@@ -792,6 +795,9 @@ def briefing_static(briefing, objectives, cfg=None):
             lines.append(f"  {briefing['name']}")
         if text:
             lines.append(f"  {text}")
+    if briefing and briefing.get("name"):
+        from history import history_lines        # WIP27: the historical battle, if there is one
+        lines += history_lines(briefing, cfg=cfg.get("history"))
     descs = [o for o in (objectives or []) if o.get("description")]
     if descs:
         lines.append("OBJECTIVES OF THIS MAP (from the game)")

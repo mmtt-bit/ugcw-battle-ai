@@ -163,7 +163,8 @@
     "stalemate_minutes": 20,
     "sector_radius": 1500,
     "sector_ratio": 1.3,
-    "star_weight": 0.1
+    "star_weight": 0.1,
+    "occupy_distance": 1000.0
   },
   "engage": {
     "enabled": true,
@@ -404,10 +405,10 @@
     "gather_tolerance": 160.0,
     "gather_timeout_s": 600.0,
     "gather_loss_go": 0.06,
-    "step": 150.0,
+    "step": 200.0,
     "step_ready": 0.8,
     "step_tolerance": 150.0,
-    "step_timeout_s": 180.0,
+    "step_timeout_s": 150.0,
     "charge_distance": 550.0,
     "prepare_max_s": 300.0,
     "charge_min_morale": 0.5,
@@ -417,12 +418,20 @@
     "skirmish_out": 260.0,
     "cavalry_back": 450.0,
     "battery_line": 1100.0,
-    "take_guns": false,
+    "take_guns": "smoothbore",
     "max_join": 1500.0,
     "max_brigades": 16,
     "straggler": 700.0,
     "cancel_back": 300.0,
-    "charge_floor": 0.75
+    "charge_floor": 0.75,
+    "contact": 400.0,
+    "advance_fire": 350.0,
+    "gun_tolerance": 300.0,
+    "press_s": 300.0,
+    "press_morale": 0.3,
+    "press_radius": 500.0,
+    "cancel_lock": false,
+    "cancel_lock_loss": 0.3
   },
   "exchange": {
     "enabled": true,
@@ -630,7 +639,7 @@
     "woods_redirect_moves": true
   },
   "doctrine": {
-    "aggressiveness": null
+    "aggressiveness": "scenario"
   },
   "march": {
     "enabled": true,
@@ -908,7 +917,7 @@
     "min_distance": 1000.0,
     "max_distance": 1500.0,
     "range_share": 0.85,
-    "spacing": 70.0,
+    "spacing": 90.0,
     "arc": 40.0,
     "arc_step": 10.0,
     "ring_step": 125.0,
@@ -917,7 +926,7 @@
     "good": {"Grass": 1.0, "Road": 1.0, "Bridge": 1.0, "Scrub": 0.9, "Wheatfield": 0.9, "Mud": 0.8},
     "tolerance": 60.0,
     "max_trip": 3500.0,
-    "release_s": 120.0,
+    "release_s": 300.0,
     "fit_morale": 0.4,
     "fit_strength": 0.35,
     "fit_ammo": 0.15,
@@ -926,7 +935,15 @@
     "support_min": 2,
     "front_margin": 100.0,
     "far_distance": 3000.0,
-    "hold_s": 120.0
+    "hold_s": 600.0,
+    "min_stay_s": 600.0,
+    "settle": 150.0,
+    "retarget_reach": 1750.0,
+    "guard": true,
+    "guard_ahead": 150.0,
+    "guard_radius": 1500.0,
+    "guard_tolerance": 200.0,
+    "guard_threat": 2500.0
   },
   "recon": {
     "enabled": true,
@@ -984,6 +1001,30 @@
     "random_range": [0.2, 0.9],
     "budget": [0.2, 0.33, 0.5],
     "reckless_from": 0.7,
-    "careful_under": 0.4
+    "careful_under": 0.4,
+    "by_role": true,
+    "role_ranges": {"attack": [0.65, 0.9], "defence": [0.2, 0.45], "mixed": [0.35, 0.75]}
+  },
+  "schedule": {
+    "enabled": true,
+    "march_m_per_min": 65.0,
+    "max_units_named": 8,
+    "show_after_due_s": 300.0
+  },
+  "key_ground": {
+    "enabled": true,
+    "inner": 200.0,
+    "outer": 650.0,
+    "step": 50.0,
+    "rifle_range": 450.0,
+    "min_cover": 1.1,
+    "min_cells": 3,
+    "held_radius": 220.0,
+    "enemy_radius": 300.0,
+    "march_m_per_min": 65.0,
+    "race_margin": 1.2,
+    "max_objectives": 2,
+    "max_sectors": 5,
+    "contact_radius": 1000.0
   }
 }

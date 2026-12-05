@@ -783,3 +783,69 @@ compared), `step` 50, `works_reach` 250, `enemy_reach` 450.
 `ratio` 1.5 / `ratio_works` 2.0 (men needed against the target, halved when his morale is under `shaken` 0.5),
 `cluster` 300 (targets this close are one attack), `spread` 350 / `sync_timeout_s` 180 (arrivals kept together),
 `wait_distance` 700 (where held brigades wait), `held_timeout_s` 240 (a held attack lapses).
+
+## WIP27 additions (2026-12-04, Salem Church)
+
+### `schedule` (schedule.py, needs the WIP27 DLL)
+REINFORCEMENTS EXPECTED: the AI side's own reinforcement groups read from the game (never the player's).
+`march_m_per_min` 65 (for "about N min of march"), `max_units_named` 8, `show_after_due_s` 300 (a group past its
+time, not yet in, stays listed this long: the game may add a random delay). Set `enabled` false to hide the block.
+
+### `key_ground` (key_ground.py)
+KEY GROUND round each objective the AI holds (the `max_objectives` 2 worth most): cover in the ring `inner` 200 to
+`outer` 650 (the "not too ambitious" limit), sampled every `step` 50, in eight sectors (`max_sectors` 5 shown, the
+enemy's side first). Ground counts as cover from `min_cover` 1.1 (wheat 1.15, forest 1.5, dense forest 1.6, works
+2.0) with at least `min_cells` 3 points. `rifle_range` 450 (cover this near fires on the point), `held_radius` 220
+(a brigade in the cover this near the edge holds it), `enemy_radius` 300, `race_margin` 1.2 (TOO LATE when the
+enemy's distance x 1.2 is under ours), `contact_radius` 1000 (an enemy this near: only the sector rows).
+
+### Other keys
+`posture.occupy_distance` 1000: no enemy seen and the infantry's centre this far from the objective the battle
+turns on: posture OCCUPY. Historical notes: server/history.md (one `## <name>` section per battle, the name found
+in the game's briefing title); they go into the cached system prompt.
+
+## WIP28 additions (2026-12-04, Second Winchester)
+
+### `doctrine.aggressiveness` "scenario" (new default) and `temperament.by_role`
+With `"scenario"` or `"random"` the general is chosen on the battle's first state for the AI's role
+(`temperament.scenario_role`): `attack` (the AI holds no objective), `defence` (it holds them all) or `mixed`.
+`temperament.role_ranges` {"attack": [0.65, 0.9], "defence": [0.2, 0.45], "mixed": [0.35, 0.75]}: "random" draws in the
+role's range, "scenario" takes its middle (0.78, 0.33, 0.55). `by_role` false: "random" draws in `random_range` as
+before. A number still fixes the general for every battle.
+
+### `grand_battery` (a line that stays put)
+`hold_s` 600 (was 120) before the line may close in; `release_s` 300 (was 120): a battery the model orders (move,
+limber, fallback) or a reflex moves is left alone this long; `spacing` 90 (was 70). New: `min_stay_s` 600 (a
+battery settled within `settle` 150 of its slot stays, unless an enemy comes within `min_enemy`), `retarget_reach`
+1750 (a new target this near the line keeps the line), `guard` true with `guard_ahead` 150, `guard_radius` 1500,
+`guard_tolerance` 200 and `guard_threat` 2500 (an unsupported line, with an enemy within 2500, gets the nearest free
+fit brigade 150 in front of it). The line is now dropped only when an enemy comes within `min_enemy` of it or the
+target leaves `retarget_reach`.
+
+### `pocket.reach_max`
+Applies only while the AI holds an objective: an AI that holds none is never told an objective is OUT OF REACH for
+its distance alone (time still counts).
+
+## WIP29 additions (2026-12-05, Gettysburg day 2)
+
+### `column`
+`step` 200 (was 150; doctrine 150 + 100 x aggressiveness), `step_timeout_s` 150 (was 180), `take_guns` "smoothbore"
+(was false: the smoothbore batteries go with the column, on the flanks of its ranks; true = every battery, false =
+none). New: `contact` 400 (an enemy foot unit this near a front-rank brigade ends the advance: PREPARE there, the
+charge judged on the zone round that enemy), `advance_fire` 350 (a member with enemy foot or horse this near fires
+instead of walking on), `gun_tolerance` 300 (a column battery fires from where it stands within this of its spot),
+`press_s` 300 (doctrine 120 + 300 x aggressiveness), `press_morale` 0.3, `press_radius` 500 (after the charge the
+column PRESSES: charges again, walks onto the objective), `cancel_lock` false (doctrine: true from 0.65) and
+`cancel_lock_loss` 0.3 (a bold general's column refuses the model's cancel in ADVANCE and PREPARE until it has lost
+this share of its men or its morale is within 0.1 of `cancel_morale`). Doctrine also sets `prepare_max_s`
+(420 - 300 x aggressiveness).
+
+### Other changes
+`strike`: only the server's own opportunity strikes walk back; the model's charges and the column's count for the
+cooldown only. `grand_battery`: spacing at least the widest battery + 30; the guard stands on the line's flank
+nearer the enemy.
+
+## WIP30 (2026-12-05)
+Artillery is never masked by friendly units (it fires over them in the game): no `fire.unmask` moves for batteries,
+counter-battery and focus fire no longer refused as masked, no FIRE MASKED or FIRE LANES lines for guns. The
+`fire.unmask*` keys remain but have no effect on artillery. Code switch: `ARTILLERY_MASKED` in server/fire.py.

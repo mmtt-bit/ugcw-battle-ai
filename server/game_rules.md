@@ -1,7 +1,7 @@
 Game rules for the AI commander (Ultimate General: Civil War). Edit freely: re-read at every planning pause.
 They hold the rules of the game and what the server enforces; doctrine is in strategy.md. These rules win.
 (Previous versions are kept in old/: game_rules.2026-11-09.md, game_rules.2026-11-13.md, game_rules.2026-11-17.md,
-game_rules.2026-11-21.md.)
+game_rules.2026-11-21.md, ..., game_rules.2026-12-04.md, game_rules.2026-12-04b.md, game_rules.2026-12-05.md.)
 
 HIDDEN TROOPS AND SLOW GROUND
 - Woods, dense woods and wheat (not fortifications) can hide enemy troops that see and shoot you while you cannot see
@@ -133,12 +133,16 @@ PLAN AND POSTURE
   local superiority, launch at once. Minutes in TEMPO count from the start of this phase.
 - Strength: compare by men and morale, not by the number of brigades. The enemy strength only counts units you see:
   be careful before concluding you are stronger.
-- COMMANDER'S TEMPERAMENT (line in the state): your temperament decides when the plan (take the objective) and the
+- COMMANDER'S TEMPERAMENT (line in the state): with doctrine "random" or "scenario" the general is chosen for the
+  battle's role (WIP28): bold in an attack (you hold no objective), careful in a defence (you hold them all). Your
+  temperament decides when the plan (take the objective) and the
   balance or the losses disagree. Bold or reckless: the objective comes first, relaunch with fresh brigades,
   losses do not stop you. Careful: the army comes first, attack only with a clear local superiority after the guns
   have shaken the defenders, cancel an assault that costs twice the enemy's losses. Balanced: one prepared,
   decisive assault at even odds or better where you strike, not five small ones. LOSS BUDGET SPENT (careful and
-  balanced generals): no new assault column (the server refuses it), keep what remains.
+  balanced generals): no new assault column (the server refuses it), keep what remains. Except when the battle is
+  LOST AS IT STANDS (the player's victory is met right now): then the budget stops nothing for a balanced or bolder
+  general (a defeat that keeps a few more men is still a defeat); only a careful general keeps his army.
 - Force ratios are always written the same way, larger side first: "you lead 1.6 to 1", "you are outnumbered 2.3 to
   1", "even". Write them the same way in your reasoning ("outnumbered 0.6" means nothing).
 - CONCENTRATE (beat him in detail): the enemy stands in groups far apart and one of them is beatable by everything
@@ -152,8 +156,23 @@ PLAN AND POSTURE
 - ENTERING THE FIELD: units listed there are still off the map; the game walks them in, they take no orders until
   then, and orders you give them are dropped (an order cancels the game's entry march: the unit slides along the map
   edge for good). They do not count in the force ratio until they are on the field.
+- OCCUPY (posture, no enemy seen yet): your infantry stands more than 1,000 from the objective the battle turns on.
+  March the whole infantry there now and form on its KEY GROUND before he arrives.
+- REINFORCEMENTS EXPECTED (needs the WIP27 DLL): your own groups the game will bring in, read from the game: when
+  (minutes and clock; the game may add a short random delay), where they enter, what they are, how far from each
+  objective and from your army, and whether they enter nearer the enemy than your army (his flank or rear). The
+  player's reinforcements are never shown: expect him to have some. Plan with them from the first turn (PLAN WITH
+  THEM line, strategy.md COMMAND).
+- KEY GROUND round an objective you hold: for each sector with cover within 650 of it, the near edge of the cover
+  (terrain, distance, height), whether it is in rifle range of the point and faces the enemy (before he is seen:
+  the side away from your army), and whose it is: YOURS (a brigade stands IN the cover), BESIDE IT IN THE OPEN (your
+  brigade on the grass in front of it: step in), ENEMY'S, or EMPTY with the race: your nearest fit brigade against
+  the nearest known enemy; TOO LATE means do not race for it, stand out of its range. Before the contact it also
+  says when the point itself is open ground.
 - FRESH ARRIVALS: reinforcements just on the field. Send them together against the nearest end of the enemy line
-  (named in the line) to take it in the flank; brigades sent one by one into the front are wasted.
+  (named in the line) to take it in the flank; brigades sent one by one into the front are wasted. They go from
+  where they stand, within about ten minutes: not marched round behind the army to a gathering spot (Salem Church
+  2026-12-04: an hour lost that way).
 - BREACH: an enemy unit just broke and no steady enemy unit covers the gap. Push fresh brigades through at once
   and turn on the flank or rear of the units beside it, keeping a reserve behind; the gap closes within minutes.
 - FLANK ATTACKS: send at least three brigades together, never one or two; they are led by a skirmish screen (the
@@ -236,8 +255,9 @@ MOVEMENT, FIRE, FACING AND THE LINE
 - FLANK FIRE: a brigade held in front and fired on from the flank (enfilade) loses about 4 times the morale of one
   fired on from the front only, then breaks and is charged. Keep the line's ends on obstacles or covered by a
   refused brigade; the server sends a nearby fit brigade at the flanker, or pulls the brigade out of the crossfire.
-- FIRE: shoot first the enemy CLOSING IN (listed). Fire needs a clear straight lane: a friendly unit in front blocks
-  it (FIRE MASKED), and two stacked units mean only one fires. Keep units side by side, never in a column towards
+- FIRE: shoot first the enemy CLOSING IN (listed). Infantry fire needs a clear straight lane: a friendly unit in
+  front blocks it (FIRE MASKED), and two stacked units mean only one fires. Artillery fires over friendly units: a
+  battery is never masked. Keep units side by side, never in a column towards
   the enemy; a second line is offset. Brigades differ in width (a very large brigade is much wider): neighbours stand
   at least half the sum of their widths apart, as the FRONT LINE PLAN slots do. The server shifts a destination that
   would stack or block a lane, and drops it if no clean spot exists. A short sidestep listed under FIRE LANES is
@@ -310,7 +330,8 @@ CHARGES
   unit, and never charge a target that is already routing, shattered or captured.
 - STRIKE (verdict in CHARGE OPPORTUNITIES): a FRESH brigade within its charge range of a shaken (morale under 0.5)
   or retreating unit, or of guns or skirmishers, with no steady enemy brigade within 250 of the target, charges it
-  at once and walks back to its place a minute later: a routing unit it reaches surrenders. This is not an assault
+  at once and walks back to its place a minute later: a routing unit it reaches surrenders (only the server's own
+  strikes walk back; your charges and the assault column's are never pulled back by the server). This is not an assault
   and the zone count does not apply. In llm_plus the server orders it when you give that brigade no other order
   (two per turn, one per brigade every 10 minutes); never from works, never the last unit on an objective.
 - CHARGE SPARINGLY, AFTER PREPARING IT: the charge ends a fight already won by fire; it does not win it alone.
@@ -351,7 +372,7 @@ ARTILLERY
   in BATTERIES do not carry out move orders for now: plan with them where they stand.
 - STAY AND FIRE: packing, marching and unpacking cost minutes of fire each time. A ready battery with a target in
   range and a steady brigade within 200 stays where it is: give it range_attack every turn, never a move, even when
-  the line in front of it shifts. Lane masked: sidestep the masking unit or change the target. Threat closing: fallback
+  the line in front of it shifts; friendly units in front do not block its fire. Threat closing: fallback
   and canister. Move it only when it has had no target for several minutes or has lost its cover, and then once, to a
   spot it can keep: behind the line, on ground higher than the enemy when there is some.
 - UNDER SMALL-ARMS FIRE: enemy infantry or skirmishers within about 550 kill gunners fast, canister or not: at Iuka
@@ -383,16 +404,29 @@ ARTILLERY
   (Parrotts, Rodmans) stand at about 80 % of their range, behind the line. The server brings the batteries you leave
   without orders to such spots (one move every few minutes per battery) and unlimbers them on arrival.
 - GRAND BATTERY (server, line in the state): while you attack an objective, every fit battery (not in works, not
-  pulling back from small-arms fire) is massed in one line 70 apart, 1000-1500 from the objective (85 % of their
+  pulling back from small-arms fire) is massed in one line 90 apart (WIP29: at least the widest battery + 30), 1000-1500 from the objective (85 % of their
   range) on the attack's side, on open ground with our infantry in front, and fires on its defenders; batteries
   already in that band on open ground fire from where they stand. Do not send these batteries elsewhere; launch
   the assault when the defenders are shaken (Stones River 2026-11-22: the guns stayed in the south while the main
   attack went in elsewhere). The line STANDS OFF (900+ from his units, never ahead of your infantry front) until two
   fit brigades of yours stand in front of it; then it closes in behind them (East Suffolk 2026-11-23: the guns were
-  sent onto his trench line before the infantry came up and were shot to pieces).
+  sent onto his trench line before the infantry came up and were shot to pieces). WIP28: the line is KEPT until an
+  enemy comes within 450 of it (or the target leaves its reach); each battery keeps its own slot and, once in place,
+  stays 10 minutes; a battery you order yourself (move, limber, fallback) is left to you for 5 minutes, and your
+  range_attack on a battery in place is kept. An unsupported line gets a GUARD: the nearest free fit brigade, put
+  on its flank nearer the enemy by the server (WIP29: not in front, where it would stand in the guns' fire); keep it there (Second Winchester 2026-12-04: 22 re-sitings per battery, guns
+  marching instead of firing).
 - APPROACHES (server, line in the state): the ways into the objective you attack, compared (streams to wade, field
   works, height climbed, woods, enemy seen). Attack from the best side; march round to it out of his range first,
   and give its start as the assault column's "from".
+- ASSAULT COLUMN (server, WIP29): steps of about 200 (150-250 by temperament); a member with enemy foot or horse
+  within 350 fires instead of walking on; the front rank within 400 of an enemy stops the advance: PREPARE by
+  fire there, the charge judged on the zone round the enemy met. After the CHARGE it PRESSES (2-6 minutes by
+  temperament): the brigades with morale 0.3+ charge again the nearest defenders within 500 and walk onto the
+  objective when no defender is left near it; it ends when the objective is ours, the morale falls under 0.3 or
+  the time is up. The column takes the smoothbore batteries (on the flanks of its ranks); the rifled ones stay in
+  the grand battery. Bold or reckless general: your cancel is refused in ADVANCE and PREPARE until the column has
+  lost 30 % of its men or its morale nears its cancel line (the column line says so).
 - ATTACK HELD / ATTACK FORMING (server): your infantry attack and charge orders on one target need 1.5 times his men
   (2 times when he is in a field work, half when he is shaken; none when he falls back). Short of it the brigades
   wait 700 from him. Brigades that would arrive at very different times are held until they are within 350 of each
