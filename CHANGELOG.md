@@ -2,6 +2,34 @@
 
 ## Unreleased (WIP27, after 0.1.5-beta)
 
+### WIP29 (2026-12-05, Gettysburg days 1 and 2: assaults that fire, charge and press home)
+Server only. Marc: "the server only walks its troops forward in an assault without deploying them to fire or
+charge; a charge is called off very quickly at the first losses, so the AI hardly ever attacks. It must be faster;
+it attacked the weak point but its assault failed. The rifled guns made no counter-battery fire; the smoothbores
+could support the attack closer to the infantry. More decisive in attack, accepting losses to win an objective,
+above all a bold general." Day 2 (bold general 0.75, WIP28): defeat, 15,018 of 25,399 lost against 4,111 seen.
+Measured on battle-20261205-105901.jsonl and battle-20261204-161157.jsonl:
+- The column walked 1,250 -> 550 from the objective in 150 steps with move orders, under fire, without firing; the
+  model cancelled one at 750 (50 min).
+- The charge of 6 brigades at 117 min was walked back 60-240 s later ("strike": "back"): strike.py registered every
+  charge (the model's, the column's) as a strike to walk back. The column had ended at the charge: nothing pressed.
+- Rifled batteries with an enemy battery in range: 27 and 90 states with a clear shot, 207 and 197 refused as
+  masked (109 by our own batteries: 140-180 wide at 90 apart; 61 by infantry, the guard among them).
+
+Changes:
+- strike.py: only the server's own opportunity strikes walk back.
+- column.py: steps 200 (doctrine 150-250); fire instead of walking on (enemy within 350); contact (400) ends the
+  advance: PREPARE there, zone judged round the enemy met; doctrine prepare time 420 - 300 x a; after the charge a
+  PRESS phase (charge again within 500, walk onto the objective; ends on the objective ours, morale < 0.3 or
+  press_s); bold general (>= 0.65): the model's cancel refused until 30 % lost or morale near the cancel line;
+  the smoothbore batteries go with the column, on the flanks just behind the front, firing within 300 of their
+  spot (no re-limbering at every step); the grand battery keeps the rifled ones (column members are busy for it).
+- grand_battery.py: spacing at least the widest battery + 30; the guard on the flank nearer the enemy.
+- strategy.md (column steps, press, bold general, lesson), game_rules.md (column, strike, guard); old texts in
+  server/old/*.2026-12-05.md; config.json; docs/configuration.md; tests/test_wip29.py (8), smoke and WIP28 tests
+  adapted (the column presses instead of ending; the guard's place).
+- Replayed (open loop) on the day-2 log: 0 errors.
+
 ### WIP28 (2026-12-04, Second Winchester: a grand battery that stays put, a general for the scenario)
 Server only (the WIP27 DLL is unchanged). Marc's report on Second Winchester (the AI, South, attacks Winchester and
 the Military Post; defeat, 16,828 of 17,781 lost against 9,250 seen; model Sonnet; WIP27 DLL with the 0.1.5

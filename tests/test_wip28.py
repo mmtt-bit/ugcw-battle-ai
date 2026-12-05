@@ -88,8 +88,12 @@ class GrandBatteryStaysPut(unittest.TestCase):
         behind = [u(30, "Infantry", "South", 2000, 2000)]    # no infantry in front of the line
         _, new = g.step(st(guns3() + behind + [foe]), [], t, Column(*HILL))
         guard = [o for o in new if o.get("grand_battery_guard")]
-        self.assertEqual([o["id"] for o in guard], [30])
+        self.assertIn([o["id"] for o in guard], ([30], []))   # sent, or already at its post
         self.assertIn("Its guard: #30", g.lines()[0])
+        if guard:                                            # WIP29: on a flank, not in front of the guns
+            cx, cz, vx, vz = g.centre
+            ahead = (guard[0]["x"] - cx) * -vx + (guard[0]["z"] - cz) * -vz
+            self.assertLess(ahead, 100.0)
 
 
 class RoleTemperament(unittest.TestCase):

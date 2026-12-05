@@ -141,9 +141,15 @@ class GrandBattery:
                 and float(u.get("ammo", 1.0)) >= float(cfg["fit_ammo"])
                 and now - self.away.get(u["id"], -1e9) >= float(cfg["release_s"]))
 
+    def _sp(self):
+        """WIP29: the spacing, never under the widest battery plus 30 (batteries are 140-180 wide in the game: at 90
+        apart they overlapped and masked each other: 109 of 207 refused counter-battery shots at Gettysburg day 2
+        were masked by one of our own batteries)."""
+        return max(float(self.cfg["spacing"]), getattr(self, "width_max", 0.0) + 30.0)
+
     def _spots(self, cx, cz, ux, uz, n):
         px, pz = -uz, ux
-        sp = float(self.cfg["spacing"])
+        sp = self._sp()
         return [(cx + px * (k - (n - 1) / 2.0) * sp, cz + pz * (k - (n - 1) / 2.0) * sp) for k in range(n)]
 
     def supported(self, sx, sz, ox, oz, foes, infantry):
@@ -231,7 +237,7 @@ class GrandBattery:
             return self.slots[uid]
         cx, cz, vx, vz, n = self.slot_base
         px, pz = -vz, vx
-        sp = float(self.cfg["spacing"])
+        sp = self._sp()
         k = 0
         while True:                               # the first free slot: the layout's, then alternate ends
             if k < n:
@@ -279,9 +285,14 @@ class GrandBattery:
             return [], None
         self.guard = g["id"]
         ref = min(near, key=lambda e: _d(cx, cz, float(e["x"]), float(e["z"])))
-        dx, dz = float(ref["x"]) - cx, float(ref["z"]) - cz
-        n = math.hypot(dx, dz) or 1.0
-        gx, gz = cx + dx / n * float(cfg["guard_ahead"]), cz + dz / n * float(cfg["guard_ahead"])
+        # WIP29: on the flank of the line nearer the enemy, a little forward: in front of the guns it masked
+        # them (61 of 207 refused counter-battery shots at Gettysburg day 2 were masked by our infantry)
+        px, pz = -vz, vx
+        half = (max(1, len(self.slots)) - 1) / 2.0 * self._sp() + 150.0
+        side = 1.0 if (float(ref["x"]) - cx) * px + (float(ref["z"]) - cz) * pz >= 0 else -1.0
+        ax, az = -vx, -vz                                    # towards the objective (the line faces it)
+        gx = cx + px * side * (half + 100.0) + ax * float(cfg["guard_ahead"]) / 3.0
+        gz = cz + pz * side * (half + 100.0) + az * float(cfg["guard_ahead"]) / 3.0
         if _d(float(g["x"]), float(g["z"]), gx, gz) <= float(cfg["guard_tolerance"]):
             return [], g
         return [{"cmd": "move", "id": g["id"], "x": round(gx, 1), "z": round(gz, 1), "fx": round(float(ref["x"]), 1),
@@ -315,6 +326,7 @@ class GrandBattery:
         from supply import known_enemies           # remembered enemies count too
         foes = [e for e in known_enemies(foes) if unit_status(e) not in DEAD_STATUSES and e.get("kind") != "Supply"]
         guns = [u for u in mine if self._fit(u, now, busy)]
+        self.width_max = max([float(u.get("width") or 0.0) for u in guns] + [getattr(self, "width_max", 0.0)])
         o_own = by_order
         guns = [u for u in guns if not (u["id"] in o_own and o_own[u["id"]].get("cmd") in ("limber", "fallback", "ammo")
                                         and not o_own[u["id"]].get("grand_battery"))]
@@ -463,7 +475,8 @@ class GrandBattery:
             + ("It stands off (no infantry of yours in front of it yet): bring two brigades up in front of it and it "
                "will close in. " if _d(cx, cz, ox, oz) > float(cfg["max_distance"]) + 1.0
                or not self.supported(cx, cz, ox, oz, foes, infantry) else "")
-            + (f"Its guard: #{g_unit['id']} {g_unit.get('name', '')} stands in front of it (server); keep it there. "
+            + (f"Its guard: #{g_unit['id']} {g_unit.get('name', '')} stands on its flank nearer the enemy (server); "
+               "keep it there. "
                if g_unit is not None else "")
             + "The line is kept until the enemy comes within "
             f"{float(cfg['min_enemy']):.0f} of it; do not order these batteries elsewhere (a battery you order is left "

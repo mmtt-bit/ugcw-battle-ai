@@ -443,6 +443,10 @@ def apply_doctrine(config, value=None):
     put("column", "cancel_morale", round(0.55 - 0.2 * a, 2))    # WIP22: 0.45 at 0.5; a bold column goes on longer
     put("column", "cancel_wait_s", round(120 + 120 * a))         # WIP22: 180 at 0.5
     put("column", "charge_floor", round(1.0 - 0.5 * a, 2))      # WIP22: 0.75 at 0.5
+    put("column", "step", round(150 + 100 * a))                 # WIP29: 225 at 0.75, faster for a bold general
+    put("column", "prepare_max_s", round(420 - 300 * a))        # WIP29: 270 at 0.5, 195 at 0.75 of fire before deciding
+    put("column", "press_s", round(120 + 300 * a))              # WIP29: 345 at 0.75 of pressing after the charge
+    put("column", "cancel_lock", a >= 0.65)                     # WIP29: a bold general's column is not called off
     put("plan", "abandon_ratio", round(0.65 - 0.3 * a, 2))      # WIP22: 0.5 at 0.5 (the default)
     put("plan", "resume_ratio", round(0.95 - 0.3 * a, 2))       # WIP22: 0.8 at 0.5
     return config
@@ -1344,7 +1348,7 @@ class Commander:
         busy = (set(self.assault_groups) | set(self.cav_foot.tracks) | self.escort.escort_ids()
                 | self.striker.busy_ids())
         try:
-            busy |= set(self.column.members()) - {u["id"] for u in state["units"] if u["kind"] == "Artillery"}
+            busy |= set(self.column.members())      # WIP29: its smoothbores too (close support), not the grand battery
         except (AttributeError, TypeError):
             pass
         if self.withdrawal.active():

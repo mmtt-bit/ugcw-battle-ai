@@ -2314,7 +2314,7 @@ class Wip16AssaultColumn(unittest.TestCase):
         self.assertLess(max(lines_at_charge) - min(lines_at_charge), 160 + 2 * 120)   # together: two ranks deep
         self.assertLess(min(lines_at_charge), 550 + 120)
         self.assertIn("assault column steps (every group on the same line)", stats)
-        self.assertIsNone(col.active)
+        self.assertEqual(col.active["phase"], "press")        # WIP29: it presses after the charge
 
     def test_envelopment_two_groups_and_cancel(self):
         import column

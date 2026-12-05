@@ -825,3 +825,22 @@ target leaves `retarget_reach`.
 ### `pocket.reach_max`
 Applies only while the AI holds an objective: an AI that holds none is never told an objective is OUT OF REACH for
 its distance alone (time still counts).
+
+## WIP29 additions (2026-12-05, Gettysburg day 2)
+
+### `column`
+`step` 200 (was 150; doctrine 150 + 100 x aggressiveness), `step_timeout_s` 150 (was 180), `take_guns` "smoothbore"
+(was false: the smoothbore batteries go with the column, on the flanks of its ranks; true = every battery, false =
+none). New: `contact` 400 (an enemy foot unit this near a front-rank brigade ends the advance: PREPARE there, the
+charge judged on the zone round that enemy), `advance_fire` 350 (a member with enemy foot or horse this near fires
+instead of walking on), `gun_tolerance` 300 (a column battery fires from where it stands within this of its spot),
+`press_s` 300 (doctrine 120 + 300 x aggressiveness), `press_morale` 0.3, `press_radius` 500 (after the charge the
+column PRESSES: charges again, walks onto the objective), `cancel_lock` false (doctrine: true from 0.65) and
+`cancel_lock_loss` 0.3 (a bold general's column refuses the model's cancel in ADVANCE and PREPARE until it has lost
+this share of its men or its morale is within 0.1 of `cancel_morale`). Doctrine also sets `prepare_max_s`
+(420 - 300 x aggressiveness).
+
+### Other changes
+`strike`: only the server's own opportunity strikes walk back; the model's charges and the column's count for the
+cooldown only. `grand_battery`: spacing at least the widest battery + 30; the guard stands on the line's flank
+nearer the enemy.

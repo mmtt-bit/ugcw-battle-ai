@@ -1,6 +1,6 @@
 Strategy notes for the AI commander. Edit freely: re-read at every planning pause. The player's notes plus lessons
 from recorded battles. (Previous versions are kept in old/: strategy.2026-11-09.md, strategy.2026-11-13.md, strategy.2026-11-17.md,
-strategy.2026-11-21.md, ..., strategy.2026-12-04.md, strategy.2026-12-04b.md.)
+strategy.2026-11-21.md, ..., strategy.2026-12-04.md, strategy.2026-12-04b.md, strategy.2026-12-05.md.)
 Thresholds, distances and what the server enforces are in game_rules.md, not here.
 
 IN EVERY BATTLE
@@ -90,8 +90,9 @@ CHARGES
   1. GATHER about 80 % of your fit infantry (morale 0.6+, stamina 0.5+) out of rifle range, about 1,250 from the
      objective, on the side you come from. Two ranks: in front one brigade (two for six or more), the biggest, to
      take the fire; 160 behind it the charging brigades, 190 apart. Skirmishers 250 out on both flanks of the
-     front rank (against flank attacks), cavalry 450 behind (for the exploitation). The batteries form ONE grand
-     battery 1000-1500 from the objective on open ground and fire on the defenders from the start.
+     front rank (against flank attacks), cavalry 450 behind (for the exploitation). The RIFLED batteries form ONE
+     grand battery 1000-1500 from the objective on open ground and fire on the defenders and their guns from the
+     start; the SMOOTHBORES go with the column, on the flanks of its ranks, in canister range of the defenders.
      Keep a fifth of the infantry back as the reserve. Gather on the side where your brigades already stand:
      marching across the enemy's front to a gathering point costs men before the assault (Stones River 2026-11-22).
      Do not wait for the last brigade: when three quarters are in place, go; when the gathering is under fire, go.
@@ -99,15 +100,20 @@ CHARGES
      (2026-11-22) columns of 25 to 40 brigades, half of them 2,000 to 5,000 away, reached the charge line with
      1,600 to 3,100 of 40,000 men and never charged in ten launches. Once launched, do not change its "from" and
      do not cancel and relaunch it: every restart walks it back and costs the gathering again.
-  2. ADVANCE TOGETHER: move every brigade of the column to the same line, about 150 nearer each turn, and wait
-     for the late ones before the next step. Brigades that arrive one by one are shot one by one.
-  3. PREPARE at 500-600 from the objective: if CHARGE OPPORTUNITIES does not say GO for the defenders, the front
-     rank and the guns fire (and the guns may start from 1,100) until the zone is worn down; at most about 5
-     minutes, then decide.
+  2. ADVANCE TOGETHER: move every brigade of the column to the same line, about 200 nearer each turn, and wait
+     for the late ones before the next step. Brigades that arrive one by one are shot one by one. A brigade
+     that meets the enemy (350) FIRES instead of walking on; never walk under fire without firing back.
+  3. PREPARE where the front rank meets the enemy (400), or at 500-600 from the objective: if the zone round
+     the enemy met is not GO, the front rank and the guns fire until it is worn down; a few minutes (less for
+     a bold general), then decide.
   4. CHARGE ALL TOGETHER: every unit with morale and stamina 0.5+ charges the nearest defender in the same turn;
      the exhausted hold and fire. Cavalry follows into the routing enemy.
+  4b. PRESS IT HOME: after the charge, charge again the nearest defenders and walk onto the objective while the
+     brigades keep morale (0.3+); when he steps back, follow him. The first losses of a charge are its price,
+     not a reason to stop: a charge called off at the first volley loses the men and gains nothing.
   5. CALL IT OFF if the column's morale falls under about 0.45, or the zone stays TOO FEW or a fresh enemy reserve
-     comes up: back to the gather line, all together.
+     comes up: back to the gather line, all together. A BOLD general does not call it off before it has lost
+     about 30 % of its men (the server refuses the cancel until then).
   In llm_plus mode the server can run these steps for you ("assault_column" in your answer).
 - ENVELOPMENT: with the numbers, do not come from one side only. Two or three columns (or a column and the
   reinforcements already on the enemy's flank) arriving at the same time from different directions split the
@@ -271,6 +277,12 @@ CHAINED BATTLES (several phases on several maps)
   up a position rather than a brigade, and never spend brigades for kills.
 
 LESSONS FROM RECORDED BATTLES
+- 2026-12-05, Gettysburg day 2 (Devil's Den and the ridges, bold general; defeat, 15,018 of 25,399 lost against
+  4,111 seen) and day 1 (defeat, 0.14): the columns walked 1,250 -> 550 from the objective step by step under fire
+  without firing; one was cancelled at 750; the one that charged (6 brigades, 117 min) was walked back 1-4 minutes
+  later and nothing pressed it home. Rifled guns rarely fired at the enemy guns (their shots masked by our own
+  batteries, 140-180 wide at 90 apart, and by the guard in front). Attack fast, fire on contact, charge together,
+  press it home.
 - 2026-12-04, Second Winchester (attack two towns, small; defeat, 16,828 of 17,781 lost against 9,250 seen): a
   careful general (drawn at random) for an attack. Both towns were called OUT OF REACH at the start (2,800 and 4,400
   away) though the AI held nothing; the column was launched and called off eight times in three hours; the one

@@ -1,7 +1,7 @@
 Game rules for the AI commander (Ultimate General: Civil War). Edit freely: re-read at every planning pause.
 They hold the rules of the game and what the server enforces; doctrine is in strategy.md. These rules win.
 (Previous versions are kept in old/: game_rules.2026-11-09.md, game_rules.2026-11-13.md, game_rules.2026-11-17.md,
-game_rules.2026-11-21.md, ..., game_rules.2026-12-04.md, game_rules.2026-12-04b.md.)
+game_rules.2026-11-21.md, ..., game_rules.2026-12-04.md, game_rules.2026-12-04b.md, game_rules.2026-12-05.md.)
 
 HIDDEN TROOPS AND SLOW GROUND
 - Woods, dense woods and wheat (not fortifications) can hide enemy troops that see and shoot you while you cannot see
@@ -329,7 +329,8 @@ CHARGES
   unit, and never charge a target that is already routing, shattered or captured.
 - STRIKE (verdict in CHARGE OPPORTUNITIES): a FRESH brigade within its charge range of a shaken (morale under 0.5)
   or retreating unit, or of guns or skirmishers, with no steady enemy brigade within 250 of the target, charges it
-  at once and walks back to its place a minute later: a routing unit it reaches surrenders. This is not an assault
+  at once and walks back to its place a minute later: a routing unit it reaches surrenders (only the server's own
+  strikes walk back; your charges and the assault column's are never pulled back by the server). This is not an assault
   and the zone count does not apply. In llm_plus the server orders it when you give that brigade no other order
   (two per turn, one per brigade every 10 minutes); never from works, never the last unit on an objective.
 - CHARGE SPARINGLY, AFTER PREPARING IT: the charge ends a fight already won by fire; it does not win it alone.
@@ -402,7 +403,7 @@ ARTILLERY
   (Parrotts, Rodmans) stand at about 80 % of their range, behind the line. The server brings the batteries you leave
   without orders to such spots (one move every few minutes per battery) and unlimbers them on arrival.
 - GRAND BATTERY (server, line in the state): while you attack an objective, every fit battery (not in works, not
-  pulling back from small-arms fire) is massed in one line 90 apart, 1000-1500 from the objective (85 % of their
+  pulling back from small-arms fire) is massed in one line 90 apart (WIP29: at least the widest battery + 30), 1000-1500 from the objective (85 % of their
   range) on the attack's side, on open ground with our infantry in front, and fires on its defenders; batteries
   already in that band on open ground fire from where they stand. Do not send these batteries elsewhere; launch
   the assault when the defenders are shaken (Stones River 2026-11-22: the guns stayed in the south while the main
@@ -412,11 +413,19 @@ ARTILLERY
   enemy comes within 450 of it (or the target leaves its reach); each battery keeps its own slot and, once in place,
   stays 10 minutes; a battery you order yourself (move, limber, fallback) is left to you for 5 minutes, and your
   range_attack on a battery in place is kept. An unsupported line gets a GUARD: the nearest free fit brigade, put
-  150 in front of it by the server; keep it there (Second Winchester 2026-12-04: 22 re-sitings per battery, guns
+  on its flank nearer the enemy by the server (WIP29: not in front, where it masked the guns); keep it there (Second Winchester 2026-12-04: 22 re-sitings per battery, guns
   marching instead of firing).
 - APPROACHES (server, line in the state): the ways into the objective you attack, compared (streams to wade, field
   works, height climbed, woods, enemy seen). Attack from the best side; march round to it out of his range first,
   and give its start as the assault column's "from".
+- ASSAULT COLUMN (server, WIP29): steps of about 200 (150-250 by temperament); a member with enemy foot or horse
+  within 350 fires instead of walking on; the front rank within 400 of an enemy stops the advance: PREPARE by
+  fire there, the charge judged on the zone round the enemy met. After the CHARGE it PRESSES (2-6 minutes by
+  temperament): the brigades with morale 0.3+ charge again the nearest defenders within 500 and walk onto the
+  objective when no defender is left near it; it ends when the objective is ours, the morale falls under 0.3 or
+  the time is up. The column takes the smoothbore batteries (on the flanks of its ranks); the rifled ones stay in
+  the grand battery. Bold or reckless general: your cancel is refused in ADVANCE and PREPARE until the column has
+  lost 30 % of its men or its morale nears its cancel line (the column line says so).
 - ATTACK HELD / ATTACK FORMING (server): your infantry attack and charge orders on one target need 1.5 times his men
   (2 times when he is in a field work, half when he is shaken; none when he falls back). Short of it the brigades
   wait 700 from him. Brigades that would arrive at very different times are held until they are within 350 of each
