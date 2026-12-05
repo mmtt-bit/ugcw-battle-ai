@@ -844,3 +844,8 @@ this share of its men or its morale is within 0.1 of `cancel_morale`). Doctrine 
 `strike`: only the server's own opportunity strikes walk back; the model's charges and the column's count for the
 cooldown only. `grand_battery`: spacing at least the widest battery + 30; the guard stands on the line's flank
 nearer the enemy.
+
+## WIP30 (2026-12-05)
+Artillery is never masked by friendly units (it fires over them in the game): no `fire.unmask` moves for batteries,
+counter-battery and focus fire no longer refused as masked, no FIRE MASKED or FIRE LANES lines for guns. The
+`fire.unmask*` keys remain but have no effect on artillery. Code switch: `ARTILLERY_MASKED` in server/fire.py.

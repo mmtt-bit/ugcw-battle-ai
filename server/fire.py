@@ -6,7 +6,8 @@
    brigade had picked.
 2. MASKED FIRE. 21 % of the time a unit of ours had an enemy in range, a friendly unit stood across its line of
    fire; the batteries were the worst (Jones 29 states, Hardaway 12). A masked battery is moved sideways to a spot
-   with a clear line, a masked brigade is reported to the model.
+   with a clear line, a masked brigade is reported to the model. WIP30: artillery fires over friendly units in the
+   game, so batteries are never masked (see ARTILLERY_MASKED).
 """
 import math
 
@@ -51,8 +52,16 @@ def _rng(u):
     return float(u.get("range") or (1000.0 if u["kind"] == "Artillery" else 400.0))
 
 
+# WIP30 (Marc, 2026-12-05): in the game friendly units do not block artillery fire (the guns fire over them).
+# Only a foot unit's fire is masked by a friendly unit across its line; set True to mask artillery as before.
+ARTILLERY_MASKED = False
+
+
 def masker(shooter, target, friends):
-    """The friendly unit standing across the line of fire from shooter to target, or None."""
+    """The friendly unit standing across the line of fire from shooter to target, or None. Artillery is never
+    masked (ARTILLERY_MASKED False), so the server no longer moves batteries sideways to unmask them."""
+    if shooter.get("kind") == "Artillery" and not ARTILLERY_MASKED:
+        return None
     L = _d(shooter, target)
     if L < 1.0:
         return None
@@ -283,7 +292,7 @@ def fire_lines(state, prev_pos, cfg=None):
                      + ", ".join(f"#{e['id']} at {d:.0f}" for d, e in th[:5]))
     masked = []
     for u in live_mine:
-        if u["kind"] not in ("Infantry", "Artillery") or unit_status(u) != "":
+        if u["kind"] != "Infantry" or unit_status(u) != "":
             continue
         inr = [e for e in live_foes if _d(u, e) <= _rng(u)]
         if not inr:

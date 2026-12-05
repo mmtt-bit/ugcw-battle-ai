@@ -255,8 +255,9 @@ MOVEMENT, FIRE, FACING AND THE LINE
 - FLANK FIRE: a brigade held in front and fired on from the flank (enfilade) loses about 4 times the morale of one
   fired on from the front only, then breaks and is charged. Keep the line's ends on obstacles or covered by a
   refused brigade; the server sends a nearby fit brigade at the flanker, or pulls the brigade out of the crossfire.
-- FIRE: shoot first the enemy CLOSING IN (listed). Fire needs a clear straight lane: a friendly unit in front blocks
-  it (FIRE MASKED), and two stacked units mean only one fires. Keep units side by side, never in a column towards
+- FIRE: shoot first the enemy CLOSING IN (listed). Infantry fire needs a clear straight lane: a friendly unit in
+  front blocks it (FIRE MASKED), and two stacked units mean only one fires. Artillery fires over friendly units: a
+  battery is never masked. Keep units side by side, never in a column towards
   the enemy; a second line is offset. Brigades differ in width (a very large brigade is much wider): neighbours stand
   at least half the sum of their widths apart, as the FRONT LINE PLAN slots do. The server shifts a destination that
   would stack or block a lane, and drops it if no clean spot exists. A short sidestep listed under FIRE LANES is
@@ -371,7 +372,7 @@ ARTILLERY
   in BATTERIES do not carry out move orders for now: plan with them where they stand.
 - STAY AND FIRE: packing, marching and unpacking cost minutes of fire each time. A ready battery with a target in
   range and a steady brigade within 200 stays where it is: give it range_attack every turn, never a move, even when
-  the line in front of it shifts. Lane masked: sidestep the masking unit or change the target. Threat closing: fallback
+  the line in front of it shifts; friendly units in front do not block its fire. Threat closing: fallback
   and canister. Move it only when it has had no target for several minutes or has lost its cover, and then once, to a
   spot it can keep: behind the line, on ground higher than the enemy when there is some.
 - UNDER SMALL-ARMS FIRE: enemy infantry or skirmishers within about 550 kill gunners fast, canister or not: at Iuka
@@ -413,7 +414,7 @@ ARTILLERY
   enemy comes within 450 of it (or the target leaves its reach); each battery keeps its own slot and, once in place,
   stays 10 minutes; a battery you order yourself (move, limber, fallback) is left to you for 5 minutes, and your
   range_attack on a battery in place is kept. An unsupported line gets a GUARD: the nearest free fit brigade, put
-  on its flank nearer the enemy by the server (WIP29: not in front, where it masked the guns); keep it there (Second Winchester 2026-12-04: 22 re-sitings per battery, guns
+  on its flank nearer the enemy by the server (WIP29: not in front, where it would stand in the guns' fire); keep it there (Second Winchester 2026-12-04: 22 re-sitings per battery, guns
   marching instead of firing).
 - APPROACHES (server, line in the state): the ways into the objective you attack, compared (streams to wade, field
   works, height climbed, woods, enemy seen). Attack from the best side; march round to it out of his range first,

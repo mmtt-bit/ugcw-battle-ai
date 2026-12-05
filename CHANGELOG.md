@@ -2,6 +2,14 @@
 
 ## Unreleased (WIP27, after 0.1.5-beta)
 
+### WIP30 (2026-12-05: artillery fires over friendly units)
+Server only. Marc: in the game friendly infantry does not block artillery fire. The server treated a friendly unit
+across a battery's line of fire as masking it: it refused the battery's counter-battery and focus shots, moved
+"masked" batteries sideways, and listed them under FIRE MASKED. Now a battery is never masked (fire.masker,
+fire.ARTILLERY_MASKED = False to restore the old behaviour; assault.lane_blocked, prompting.lane_blocker and
+spot_is_clear ignore artillery). Infantry fire is still masked by a friendly unit in front. game_rules.md and
+strategy.md say so (old texts in server/old/*.2026-12-05b.md); tests/test_wip30.py, smoke test adapted.
+
 ### WIP29 (2026-12-05, Gettysburg days 1 and 2: assaults that fire, charge and press home)
 Server only. Marc: "the server only walks its troops forward in an assault without deploying them to fire or
 charge; a charge is called off very quickly at the first losses, so the AI hardly ever attacks. It must be faster;

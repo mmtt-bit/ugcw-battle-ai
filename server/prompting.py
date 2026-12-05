@@ -574,7 +574,10 @@ def in_lane(shooter, target, blocker, half=None):
 
 
 def lane_blocker(u, foes, friends):
-    """The friendly unit blocking u's fire at its nearest enemy (within fire range), or None."""
+    """The friendly unit blocking u's fire at its nearest enemy (within fire range), or None. WIP30: artillery
+    fires over friendly units, so a battery is never blocked."""
+    if u.get("kind") == "Artillery":
+        return None
     live = [e for e in foes if unit_status(e) not in DEAD_STATUSES]
     near = nearest(u, live)
     if not near:
@@ -601,10 +604,12 @@ def spot_is_clear(spot, me, friends, planned, foes):
         return True
     near = min(live, key=lambda e: math.hypot(e["x"] - spot[0], e["z"] - spot[1]))
     target = (near["x"], near["z"])
-    if any(in_lane(spot, target, (o[0], o[1]), lane_half(wme, o[2])) for o in others):   # someone stands in front of us
+    if me.get("kind") != "Artillery" and \
+            any(in_lane(spot, target, (o[0], o[1]), lane_half(wme, o[2])) for o in others):   # someone stands in front of us
         return False
     for v in friends:                                             # we would stand in front of someone
-        if v is me or v["kind"] not in SHOOTERS or unit_status(v) in DEAD_STATUSES:
+        # WIP30: artillery fires over friendly units, standing in front of a battery blocks nothing
+        if v is me or v["kind"] not in SHOOTERS or v["kind"] == "Artillery" or unit_status(v) in DEAD_STATUSES:
             continue
         vn = min(live, key=lambda e: math.hypot(e["x"] - v["x"], e["z"] - v["z"]))
         if math.hypot(vn["x"] - v["x"], vn["z"] - v["z"]) <= LANE_LENGTH + 150 and \

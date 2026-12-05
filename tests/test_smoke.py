@@ -1637,7 +1637,7 @@ class Wip8Withdrawal(unittest.TestCase):
         self.assertEqual([o["cmd"] for o in out], ["limber", "move"])
         self.assertLess(out[1]["z"], 3500.0)
 
-    def test_fire_goes_to_the_enemy_closing_in_and_masked_batteries_move(self):
+    def test_fire_goes_to_the_enemy_closing_in_and_guns_fire_over_friends(self):
         import fire
         st = battle(2, 2)
         a, b = [u for u in st["units"] if u["side"] == "South"]
@@ -1651,11 +1651,13 @@ class Wip8Withdrawal(unittest.TestCase):
         gun = unit(50, "Artillery", "South", 1000, 3200, range=1000)
         st2 = {"type": "state", "time": 100.0, "playerSide": "North", "units": [gun, dict(a), dict(e1)]}
         mem = {}
-        out = fire.fire_orders(st2, open_terrain(), [], {"focus": False}, mem, {}, (), {})
-        self.assertEqual(out, [])                             # WIP12: masked once, not moved yet
-        out = fire.fire_orders(st2, open_terrain(), [], {"focus": False}, mem, {}, (), {})
-        self.assertEqual(out[0]["cmd"], "move")
-        self.assertIsNone(fire.masker(dict(gun, x=out[0]["x"], z=out[0]["z"]), e1, [a]))
+        # WIP30: artillery fires over friendly units: the brigade in front masks nothing, the gun is never moved
+        self.assertIsNone(fire.masker(gun, e1, [a]))
+        for _ in range(3):
+            out = fire.fire_orders(st2, open_terrain(), [], {"focus": False, "counter_battery": False}, mem, {}, (), {})
+            self.assertFalse([o for o in out if o["cmd"] == "move"])
+        inf = unit(51, "Infantry", "South", 1000, 3200)
+        self.assertIs(fire.masker(inf, e1, [a]), a)          # a brigade's fire is still masked
 
     def test_routed_units_are_not_marked_off_the_field(self):
         import discipline

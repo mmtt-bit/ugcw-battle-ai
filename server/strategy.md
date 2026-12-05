@@ -280,8 +280,8 @@ LESSONS FROM RECORDED BATTLES
 - 2026-12-05, Gettysburg day 2 (Devil's Den and the ridges, bold general; defeat, 15,018 of 25,399 lost against
   4,111 seen) and day 1 (defeat, 0.14): the columns walked 1,250 -> 550 from the objective step by step under fire
   without firing; one was cancelled at 750; the one that charged (6 brigades, 117 min) was walked back 1-4 minutes
-  later and nothing pressed it home. Rifled guns rarely fired at the enemy guns (their shots masked by our own
-  batteries, 140-180 wide at 90 apart, and by the guard in front). Attack fast, fire on contact, charge together,
+  later and nothing pressed it home. Rifled guns rarely fired at the enemy guns (the server wrongly held their
+  fire as masked by our own units; artillery fires over friendly units). Attack fast, fire on contact, charge together,
   press it home.
 - 2026-12-04, Second Winchester (attack two towns, small; defeat, 16,828 of 17,781 lost against 9,250 seen): a
   careful general (drawn at random) for an attack. Both towns were called OUT OF REACH at the start (2,800 and 4,400

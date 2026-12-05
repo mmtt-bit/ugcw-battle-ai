@@ -350,7 +350,10 @@ def melee_good(u, e):
 
 
 def lane_blocked(u, target, mine):
-    """The friendly unit standing in the straight line of fire from u to target, or None."""
+    """The friendly unit standing in the straight line of fire from u to target, or None (never for artillery,
+    which fires over friendly units: WIP30)."""
+    if u.get("kind") == "Artillery":
+        return None
     for f in mine:
         if f["id"] == u["id"] or unit_status(f) in DEAD_STATUSES:
             continue
