@@ -31,7 +31,7 @@ DEFAULT_ATTACK_MASS = {
     "shaken": 0.5,
     "cluster": 300.0,
     "spread": 350.0,
-    "wait_distance": 700.0,
+    "wait_distance": 1100.0,   # WIP31: was 700, inside the dead zone (out of our range, inside his guns)
     "sync_timeout_s": 180.0,
     "held_timeout_s": 240.0,
 }

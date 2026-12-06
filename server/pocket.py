@@ -167,7 +167,13 @@ def reachable(o, state, cfg=None, units=None):
         left = float(left) if left is not None else None
     except (TypeError, ValueError):
         left = None
-    ok = near <= float(cfg["reach_max"])
+    # WIP28 (Second Winchester 2026-12-04): reach_max is for an objective worth a detour while the AI holds others;
+    # an AI that holds none must go for them whatever the distance (at 4 min both towns, 2,800 and 4,400 away, were
+    # OUT OF REACH, "do not march across the map for it; hold what you hold": it held nothing). Only time counts then.
+    player = state.get("playerSide")
+    holds_any = any(isinstance(x, dict) and x.get("side") in ("North", "South") and x.get("side") != player
+                    for x in state.get("objectives") or [])
+    ok = near <= float(cfg["reach_max"]) or not holds_any
     if ok and left is not None and left > 0:
         ok = near / float(cfg["march_speed"]) <= float(cfg["time_share"]) * left
     return ok, near, (left / 60.0 if left is not None else None)

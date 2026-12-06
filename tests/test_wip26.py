@@ -105,7 +105,7 @@ class Mass(unittest.TestCase):
         stats = {}
         out = m.step(st([a, self.hawk]), [{"cmd": "attack", "id": 1, "target": 90}], stats)
         self.assertEqual([(o["cmd"], o["id"]) for o in out], [("move", 1)])
-        self.assertAlmostEqual(out[0]["x"], 2200.0, places=0)     # back to 700 from him
+        self.assertAlmostEqual(out[0]["x"], 2600.0, places=0)     # back to 1,100 from him (WIP31: was 700)
         self.assertTrue(any("ATTACK HELD" in l and "2600 needed" in l for l in m.lines()))
 
     def test_enough_and_together(self):

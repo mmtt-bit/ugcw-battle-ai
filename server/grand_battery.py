@@ -27,7 +27,7 @@ DEFAULT_GRAND_BATTERY = {
     "min_distance": 1000.0,
     "max_distance": 1500.0,
     "range_share": 0.85,
-    "spacing": 70.0,
+    "spacing": 90.0,         # WIP28: was 70 (batteries masked each other)
     "arc": 40.0,
     "arc_step": 10.0,
     "ring_step": 125.0,
@@ -36,7 +36,7 @@ DEFAULT_GRAND_BATTERY = {
     "good": {"Grass": 1.0, "Road": 1.0, "Bridge": 1.0, "Scrub": 0.9, "Wheatfield": 0.9, "Mud": 0.8},
     "tolerance": 60.0,
     "max_trip": 3500.0,
-    "release_s": 120.0,
+    "release_s": 300.0,       # WIP28: was 120
     "fit_morale": 0.4,
     "fit_strength": 0.35,
     "fit_ammo": 0.15,
@@ -52,7 +52,26 @@ DEFAULT_GRAND_BATTERY = {
     "support_min": 2,
     "front_margin": 100.0,
     "far_distance": 3000.0,
-    "hold_s": 120.0,           # a chosen line is kept this long (no flip-flop between stand-off and close-in)
+    "hold_s": 600.0,           # a chosen line is kept this long before it may close in (WIP28: was 120)
+    # WIP28 (Second Winchester 2026-12-04, Marc: "the artillery is repositioned all the time, the batteries get in
+    # each other's way, it hardly fired; if it deploys in a grand battery, keep a brigade back to protect it, but stop
+    # moving the batteries all the time; find the cause"). Replayed: 269 server moves for 5 batteries in 8.5 hours,
+    # 108 of them to a spot more than 150 from the battery's previous one (22 re-sitings each). Causes: (1) the line
+    # was dropped as soon as one spot became "exposed" (our infantry moved, an enemy came within stand_off 900) and a
+    # new one was chosen up to 3,000 from the objective; (2) a change of target (column objective / plan target)
+    # dropped the line; (3) the spots were recomputed from the number of batteries still on the way, so each arrival
+    # moved the others' spots and every re-sent move re-packed the guns; (4) the model's own "unpack and fire"
+    # orders lasted one turn, then the server marched them again. Now: the line is kept until an enemy comes within
+    # min_enemy of it or the target leaves its reach; each battery keeps its own slot; a battery in place stays
+    # min_stay_s; a battery the model orders is left to it release_s; a brigade guards an unsupported line.
+    "min_stay_s": 600.0,       # a battery in place on its slot stays this long (unless the enemy comes within min_enemy)
+    "settle": 150.0,           # within this of its slot a battery counts as in place
+    "retarget_reach": 1750.0,  # a new target within this of the line keeps the line (the guns change targets)
+    "guard": True,             # an unsupported line gets the nearest free fit brigade as its guard
+    "guard_ahead": 150.0,      # the guard stands this far in front of the line's centre, towards the enemy
+    "guard_radius": 1500.0,    # a guard is taken from brigades within this of the line
+    "guard_tolerance": 200.0,
+    "guard_threat": 2500.0,    # a guard only while an enemy foot or horse unit is within this of the line
 }
 
 DIRS8 = ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"]
@@ -77,6 +96,10 @@ class GrandBattery:
         self.centre = None        # (x, z, ux, uz): line centre and unit vector objective -> centre
         self.centre_t = -1e9      # WIP26: battle time the centre was chosen
         self.members = []
+        self.slots = {}           # WIP28: battery id -> (x, z), kept for the line's life
+        self.slot_base = None     # (cx, cz, vx, vz, n) the slots were laid out from
+        self.placed_at = {}       # WIP28: battery id -> battle time it settled on its slot
+        self.guard = None         # WIP28: the brigade guarding the line
         self.away = {}            # battery id -> battle time it was taken by a reflex
         self.last_lines = []
 
@@ -118,9 +141,15 @@ class GrandBattery:
                 and float(u.get("ammo", 1.0)) >= float(cfg["fit_ammo"])
                 and now - self.away.get(u["id"], -1e9) >= float(cfg["release_s"]))
 
+    def _sp(self):
+        """WIP29: the spacing, never under the widest battery plus 30 (batteries are 140-180 wide in the game: at 90
+        apart they overlapped and masked each other: 109 of 207 refused counter-battery shots at Gettysburg day 2
+        were masked by one of our own batteries)."""
+        return max(float(self.cfg["spacing"]), getattr(self, "width_max", 0.0) + 30.0)
+
     def _spots(self, cx, cz, ux, uz, n):
         px, pz = -uz, ux
-        sp = float(self.cfg["spacing"])
+        sp = self._sp()
         return [(cx + px * (k - (n - 1) / 2.0) * sp, cz + pz * (k - (n - 1) / 2.0) * sp) for k in range(n)]
 
     def supported(self, sx, sz, ox, oz, foes, infantry):
@@ -202,6 +231,73 @@ class GrandBattery:
                     best = (s, cx, cz, vx, vz)
         return best
 
+    def _slot_for(self, uid):
+        """WIP28: the battery's own slot; a newcomer takes the next one at an end of the line."""
+        if uid in self.slots:
+            return self.slots[uid]
+        cx, cz, vx, vz, n = self.slot_base
+        px, pz = -vz, vx
+        sp = self._sp()
+        k = 0
+        while True:                               # the first free slot: the layout's, then alternate ends
+            if k < n:
+                idx = k - (n - 1) / 2.0
+            else:
+                m = k - n
+                idx = ((n - 1) / 2.0 + 1 + m // 2) * (1 if m % 2 == 0 else -1)
+            x, z = cx + px * idx * sp, cz + pz * idx * sp
+            if all(_d(x, z, a, b) > sp / 2.0 for a, b in self.slots.values()):
+                self.slots[uid] = (x, z)
+                return self.slots[uid]
+            k += 1
+
+    def _lay_out(self, guns):
+        """WIP28: one slot per battery along the new line, in the order they stand along it (no crossing)."""
+        cx, cz, vx, vz = self.centre
+        n = max(1, len(guns))
+        self.slot_base = (cx, cz, vx, vz, n)
+        px, pz = -vz, vx
+        order = sorted(guns, key=lambda u: (float(u["x"]) - cx) * px + (float(u["z"]) - cz) * pz)
+        self.slots = {u["id"]: sp for u, sp in zip(order, self._spots(cx, cz, vx, vz, n))}
+        self.placed_at = {}
+
+    def _guard_orders(self, state, orders, foes, infantry, busy, ox, oz):
+        """WIP28: an unsupported line gets a guard: the nearest free fit brigade stands guard_ahead in front of it."""
+        cfg = self.cfg
+        if not cfg.get("guard") or self.centre is None:
+            self.guard = None
+            return [], None
+        cx, cz, vx, vz = self.centre
+        near = [e for e in foes if e.get("kind") in ("Infantry", "Cavalry")
+                and _d(cx, cz, float(e["x"]), float(e["z"])) <= float(cfg["guard_threat"])]
+        if not near or self.supported(cx, cz, ox, oz, foes, infantry):
+            self.guard = None
+            return [], None
+        model = {o["id"] for o in orders if not o.get("auto")}
+        free = [u for u in infantry if u["id"] not in busy and u["id"] not in model
+                and _d(cx, cz, float(u["x"]), float(u["z"])) <= float(cfg["guard_radius"])]
+        by_id = {u["id"]: u for u in free}
+        g = by_id.get(self.guard)
+        if g is None:
+            g = min(free, key=lambda u: _d(cx, cz, float(u["x"]), float(u["z"])), default=None)
+        if g is None:
+            self.guard = None
+            return [], None
+        self.guard = g["id"]
+        ref = min(near, key=lambda e: _d(cx, cz, float(e["x"]), float(e["z"])))
+        # WIP29: on the flank of the line nearer the enemy, a little forward: in front of the guns it masked
+        # them (61 of 207 refused counter-battery shots at Gettysburg day 2 were masked by our infantry)
+        px, pz = -vz, vx
+        half = (max(1, len(self.slots)) - 1) / 2.0 * self._sp() + 150.0
+        side = 1.0 if (float(ref["x"]) - cx) * px + (float(ref["z"]) - cz) * pz >= 0 else -1.0
+        ax, az = -vx, -vz                                    # towards the objective (the line faces it)
+        gx = cx + px * side * (half + 100.0) + ax * float(cfg["guard_ahead"]) / 3.0
+        gz = cz + pz * side * (half + 100.0) + az * float(cfg["guard_ahead"]) / 3.0
+        if _d(float(g["x"]), float(g["z"]), gx, gz) <= float(cfg["guard_tolerance"]):
+            return [], g
+        return [{"cmd": "move", "id": g["id"], "x": round(gx, 1), "z": round(gz, 1), "fx": round(float(ref["x"]), 1),
+                 "fz": round(float(ref["z"]), 1), "auto": True, "grand_battery_guard": True}], g
+
     # ---- each state ---------------------------------------------------------------------------------------
     def step(self, state, orders, terrain, column=None, plan_info=None, busy=(), stats=None, pending_moves=None):
         """Returns (ids whose order this turn is replaced, new orders)."""
@@ -211,21 +307,26 @@ class GrandBattery:
             return set(), []
         now = float(state.get("time", 0.0))
         by_order = {o["id"]: o for o in orders}
+        arty = {u["id"] for u in state["units"] if u.get("kind") == "Artillery"}
         for o in orders:
-            if o.get("auto") and o.get("cmd") in ("move", "limber", "fallback") and not o.get("grand_battery"):
-                self.away[o["id"]] = now          # a server reflex moved it this turn: leave it a while
+            if o.get("cmd") in ("move", "limber", "fallback") and not o.get("grand_battery") and o["id"] in arty:
+                # a server reflex moved it this turn, or (WIP28) the model ordered it: leave it to them a while
+                self.away[o["id"]] = now
         tgt = self._target(state, column, plan_info)
         if tgt is None:
-            self.target, self.centre, self.members = None, None, []
+            self.target, self.centre, self.members, self.slots, self.guard = None, None, [], {}, None
             return set(), []
         name, ox, oz, ux, uz, why = tgt
         if self.target is None or self.target[0] != name:
-            self.centre = None
+            # WIP28: a new target still within reach of the line keeps the line; the guns only change targets
+            if self.centre is None or _d(self.centre[0], self.centre[1], ox, oz) > float(cfg["retarget_reach"]):
+                self.centre, self.slots = None, {}
         self.target = (name, ox, oz)
         mine, foes = split_units(state)
         from supply import known_enemies           # remembered enemies count too
         foes = [e for e in known_enemies(foes) if unit_status(e) not in DEAD_STATUSES and e.get("kind") != "Supply"]
         guns = [u for u in mine if self._fit(u, now, busy)]
+        self.width_max = max([float(u.get("width") or 0.0) for u in guns] + [getattr(self, "width_max", 0.0)])
         o_own = by_order
         guns = [u for u in guns if not (u["id"] in o_own and o_own[u["id"]].get("cmd") in ("limber", "fallback", "ammo")
                                         and not o_own[u["id"]].get("grand_battery"))]
@@ -245,18 +346,37 @@ class GrandBattery:
                     and d <= float(u.get("range") or 1200.0) and terrain.inside(u["x"], u["z"])
                     and terrain.name_at(u["x"], u["z"]) in good
                     and not self.exposed(float(u["x"]), float(u["z"]), ox, oz, foes, infantry))
-        staying = [u for u in guns if in_band(u)]
-        guns = [u for u in guns if not in_band(u)]
+        def threatened_at(x, z):
+            return any(_d(x, z, float(e["x"]), float(e["z"])) < float(cfg["min_enemy"]) for e in foes
+                       if e.get("kind") in ("Infantry", "Cavalry"))
+        # WIP28: a battery settled on its slot stays min_stay_s, unless the enemy comes within min_enemy of it
+        for u in guns:
+            sl = self.slots.get(u["id"])
+            if sl is not None and _d(float(u["x"]), float(u["z"]), sl[0], sl[1]) <= float(cfg["settle"]):
+                self.placed_at.setdefault(u["id"], now)
+            elif sl is None or _d(float(u["x"]), float(u["z"]), sl[0], sl[1]) > 2 * float(cfg["settle"]):
+                self.placed_at.pop(u["id"], None)
+        def settled(u):
+            t0 = self.placed_at.get(u["id"])
+            return (t0 is not None and now - t0 < float(cfg["min_stay_s"])
+                    and not threatened_at(float(u["x"]), float(u["z"])))
+        staying = [u for u in guns if in_band(u) or settled(u)]
+        guns = [u for u in guns if u not in staying]
         n = max(1, len(guns))
         valid = False
         if self.centre is not None:
+            # WIP28: a chosen line is kept until the enemy is on it (min_enemy); exposure and ground were judged
+            # when it was chosen, and an unsupported line gets a guard instead of a new site
             cx, cz, vx, vz = self.centre
-            valid = self._score(cx, cz, vx, vz, n, ox, oz, terrain, foes, infantry, guns) is not None
+            valid = not any(threatened_at(sx, sz) for sx, sz in
+                            list(self.slots.values()) or self._spots(cx, cz, vx, vz, n))
         if not guns:
             cx = sum(float(u["x"]) for u in staying) / len(staying)
             cz = sum(float(u["z"]) for u in staying) / len(staying)
             vn = _d(cx, cz, ox, oz) or 1.0
-            self.centre, valid = (cx, cz, (cx - ox) / vn, (cz - oz) / vn), True
+            if self.centre is None:
+                self.centre = (cx, cz, (cx - ox) / vn, (cz - oz) / vn)
+            valid = True
         if (not valid and self.centre is not None and now - self.centre_t < float(cfg["hold_s"])
                 and not any(_d(sx, sz, float(e["x"]), float(e["z"])) < float(cfg["min_enemy"])
                             for sx, sz in self._spots(self.centre[0], self.centre[1], self.centre[2], self.centre[3],
@@ -269,6 +389,7 @@ class GrandBattery:
             if best is not None and _d(best[1], best[2], ox, oz) < _d(self.centre[0], self.centre[1], ox, oz) - 250.0:
                 self.centre = (best[1], best[2], best[3], best[4])
                 self.centre_t = now
+                self._lay_out(guns)
                 if stats is not None:
                     k = "grand battery closed in behind its infantry"
                     stats[k] = stats.get(k, 0) + 1
@@ -287,11 +408,14 @@ class GrandBattery:
                 return set(), []
             self.centre = (best[1], best[2], best[3], best[4])
             self.centre_t = now
+            self._lay_out(guns)
+            if stats is not None:
+                k = "grand battery: new line chosen"
+                stats[k] = stats.get(k, 0) + 1
         cx, cz, vx, vz = self.centre
-        spots = self._spots(cx, cz, vx, vz, n) if guns else []
-        # batteries to spots along the line in the order they stand along it (no crossing)
-        px, pz = -vz, vx
-        guns = sorted(guns, key=lambda u: (float(u["x"]) - cx) * px + (float(u["z"]) - cz) * pz)
+        if self.slot_base is None or not self.slots:
+            self._lay_out(guns)
+        spots = [self._slot_for(u["id"]) for u in guns]
         defenders = [e for e in foes if _d(float(e["x"]), float(e["z"]), ox, oz) <= float(cfg["defenders_radius"])]
         visible_ids = {u["id"] for u in state["units"] if u["side"] == state["playerSide"]}
         drop, new, placed = set(), [], 0
@@ -318,6 +442,8 @@ class GrandBattery:
                             "fx": round(ox, 1), "fz": round(oz, 1), "auto": True, "grand_battery": True})
             else:
                 placed += 1
+                if uid in by_order and by_order[uid].get("cmd") == "range_attack":
+                    continue                      # WIP28: the model chose its target: keep its order
                 rng = float(u.get("range") or 1200.0)
                 cands = [e for e in (defenders or foes) if e["id"] in visible_ids
                          and _d(float(u["x"]), float(u["z"]), float(e["x"]), float(e["z"])) <= rng]
@@ -330,6 +456,14 @@ class GrandBattery:
         guns = staying + guns
         n = len(guns)
         self.members = [u["id"] for u in guns]
+        g_orders, g_unit = self._guard_orders(state, orders, foes, infantry, set(busy) | set(self.members), ox, oz)
+        for o in g_orders:
+            new.append(o)
+            if o["id"] in by_order:
+                drop.add(o["id"])
+            if stats is not None:
+                k = "grand battery: guard brigade sent to the line"
+                stats[k] = stats.get(k, 0) + 1
         if stats is not None:
             k = "grand battery turns (batteries massed on the attacked objective)"
             stats[k] = stats.get(k, 0) + 1
@@ -341,8 +475,12 @@ class GrandBattery:
             + ("It stands off (no infantry of yours in front of it yet): bring two brigades up in front of it and it "
                "will close in. " if _d(cx, cz, ox, oz) > float(cfg["max_distance"]) + 1.0
                or not self.supported(cx, cz, ox, oz, foes, infantry) else "")
-            + "Keep a steady brigade beside it, do not order these batteries elsewhere; the assault goes in once "
-            "the defenders are shaken."]
+            + (f"Its guard: #{g_unit['id']} {g_unit.get('name', '')} stands on its flank nearer the enemy (server); "
+               "keep it there. "
+               if g_unit is not None else "")
+            + "The line is kept until the enemy comes within "
+            f"{float(cfg['min_enemy']):.0f} of it; do not order these batteries elsewhere (a battery you order is left "
+            "to you for a while); the assault goes in once the defenders are shaken."]
         return drop, new
 
     def lines(self):

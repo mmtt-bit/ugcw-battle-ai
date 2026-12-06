@@ -72,6 +72,8 @@ from reinforce import Reinforcer
 from edge import EdgeGuard
 from approaches import approach_lines
 from attack_mass import AttackMass
+from schedule import DEFAULT_SCHEDULE, ArrivalSchedule      # WIP27
+from key_ground import DEFAULT_KEY_GROUND, key_ground_lines    # WIP27
 import situation as situation_mod
 from situation import situation_lines, stalemate_lines
 from supply import DEFAULT_SUPPLY, set_known_foes, supply_orders
@@ -99,6 +101,9 @@ import cavalry as cavalry_mod
 from generals import DEFAULT_GENERALS, general_lines, general_orders, sanitize_generals
 from terrain_rules import DEFAULT_TERRAIN_RULES, cover_orders, filter_orders, unseen_fire_lines, unseen_orders, woods_orders
 from terrain import TerrainMap
+from deadzone import DeadZone, fix_destinations                      # WIP31
+from rush import OpeningRush, parse_directive as parse_rush          # WIP31
+from outgunned import exposed as outgunned_exposed, outgunned_lines, outgunned_orders   # WIP31
 
 VERSION = "0.1.4-beta"
 HOST, PORT = "127.0.0.1", 8765
@@ -129,7 +134,7 @@ The only help, never replacing an order of yours this turn (exceptions, below):
 - exception: your cavalry charges of one turn on targets more than 600 apart are turned on the main target (the one
   most chargers go at): the cavalry strikes one part of the front, together;
 - exception: your infantry attack / charge orders on one target need 1.5 to 1 in men (2 to 1 against works);
-  short of it the brigades wait 700 from him (ATTACK HELD); brigades arriving at different times wait for each
+  short of it the brigades wait 1,100 from him (ATTACK HELD); brigades arriving at different times wait for each
   other (ATTACK FORMING) and go in together;
 - the grand battery stands off from his line until two of your brigades stand in front of it, then closes in;
 - fresh cavalry you left without an order for 4 minutes charges a RAID TARGET (an isolated enemy battery, wagon or
@@ -156,13 +161,17 @@ objective on the line from that point, out of rifle range, in two ranks: the big
 the fire, the charging brigades 160 behind, skirmishers on the flanks, cavalry behind; the marches there go round
 the enemy's fire. The advance starts when 75 % are in place, after 10 minutes, or at once if the gathering costs 6 %
 of the column's men; brigades still 700 from their spot then stay behind as the reserve. Then every group advances
-by steps of 150 on the same line (a step waits up to 3 minutes for the others, then goes without the stragglers);
-at 550 from the objective the front rank fires until the zone count is GO, then every unit with morale and stamina
-0.5+ charges, also after 3 minutes TOO FEW if it has 75 % of the defenders' men (your temperament moves this). Choose
+by steps of about 200 on the same line (a step waits up to 2.5 minutes for the others, then goes without the
+stragglers); where the front rank meets the enemy (650), or at 550 from the objective, it closes to about 250 from the
+defenders and fires, the charging rank right behind it, until the zone count (the whole column) is GO, then every
+unit with morale and stamina 0.5+ charges, also after 3 minutes TOO FEW if it has 75 % of the defenders' men (your
+temperament moves this); short of men, nearby fresh brigades join first. Choose
 the gathering side where your brigades already are: brigades marching across the enemy's front lose men before the
 assault. Once it runs, a new "from" is ignored (cancel first); resending the same column changes nothing. It stops if the column's morale falls under 0.45
-or the zone stays TOO FEW / RECONSIDER for 3 minutes (300 back from where it stands), or when you send
-"assault_column": {"cancel": true}. While it runs, your orders to its units are ignored except fallback. Use it
+or the zone stays TOO FEW / RECONSIDER for 3 minutes after the last reinforcement, or when you send
+"assault_column": {"cancel": true}; a stopped column steps back out of the enemy's range unless you order its
+brigades yourself the same turn. "assault_column": {"add": [ids]} sends more brigades into the running column.
+While it runs, your orders to its units are ignored except fallback. Use it
 when ASSAULT COLUMN possible shows (1.5 to 1 or better) and early, before the enemy's reinforcements arrive.
 """
 
@@ -282,6 +291,8 @@ DEFAULT_CONFIG = {
         "log_usage": True,             # print the tokens of every call and the battle total
     },
     "assault": dict(DEFAULT_ASSAULT),   # assault group and attack plan on an objective, see assault.py
+    "schedule": dict(DEFAULT_SCHEDULE),       # WIP27: REINFORCEMENTS EXPECTED (needs the WIP27 DLL), see schedule.py
+    "key_ground": dict(DEFAULT_KEY_GROUND),   # WIP27: KEY GROUND round the objectives we hold, see key_ground.py
     "relief": dict(DEFAULT_RELIEF),
     "generals": dict(DEFAULT_GENERALS),
     "final_charge": dict(DEFAULT_FINAL),             # last-minutes mass charge on the objective, see final_charge.py
@@ -397,12 +408,14 @@ def load_config(path="config.json"):
     return config
 
 
-def apply_doctrine(config):
+def apply_doctrine(config, value=None):
     """doctrine.aggressiveness (0 careful .. 1 aggressive) sets several settings at once; 0.5 gives the defaults.
     WIP22: "random" draws a new general (temperament.random_range) each time this runs: at the start and after
     every battle. The value in force is kept in doctrine.current (temperament.py reads it)."""
     doc = config.setdefault("doctrine", {})
-    a = doc.get("aggressiveness")
+    a = doc.get("aggressiveness") if value is None else value      # WIP28: value = this battle's general
+    if isinstance(a, str) and a.strip().lower() == "scenario":
+        a = 0.5                                   # WIP28: until the role is known (first state of the battle)
     if isinstance(a, str) and a.strip().lower() == "random":
         a = temperament_mod.draw(config.get("temperament"))
         print(f"Doctrine: a new general for this battle, {temperament_mod.label(a)} (aggressiveness {a:.2f})")
@@ -437,6 +450,10 @@ def apply_doctrine(config):
     put("column", "cancel_morale", round(0.55 - 0.2 * a, 2))    # WIP22: 0.45 at 0.5; a bold column goes on longer
     put("column", "cancel_wait_s", round(120 + 120 * a))         # WIP22: 180 at 0.5
     put("column", "charge_floor", round(1.0 - 0.5 * a, 2))      # WIP22: 0.75 at 0.5
+    put("column", "step", round(150 + 100 * a))                 # WIP29: 225 at 0.75, faster for a bold general
+    put("column", "prepare_max_s", round(240 - 180 * a))        # WIP31: 150 at 0.5, 89 at 0.84 (WIP29: 420 - 300 a)
+    put("column", "press_s", round(120 + 300 * a))              # WIP29: 345 at 0.75 of pressing after the charge
+    put("column", "cancel_lock", a >= 0.65)                     # WIP29: a bold general's column is not called off
     put("plan", "abandon_ratio", round(0.65 - 0.3 * a, 2))      # WIP22: 0.5 at 0.5 (the default)
     put("plan", "resume_ratio", round(0.95 - 0.3 * a, 2))       # WIP22: 0.8 at 0.5
     return config
@@ -554,10 +571,14 @@ class Commander:
         self.reinforcer = Reinforcer(config.get("reinforce"))     # WIP24
         self.edge = EdgeGuard(config.get("edge"))                 # WIP25
         self.attack_mass = AttackMass(config.get("attack_mass"))   # WIP26
+        self.schedule = ArrivalSchedule(config.get("schedule"))   # WIP27: our own reinforcements, from the game
         self.model_clock = {}        # WIP24: unit id -> battle time of the model's last order for it
         self.exchange = ExchangeTracker(config.get("exchange"))   # WIP14: exchange of fire per sector
         self.threat_mem = {}      # WIP14: flank / battery threat -> battle time of the last order
         self.column = AssaultColumn(config.get("column"))   # WIP16: the model's assault column (llm_plus)
+        self.deadzone = DeadZone(config.get("deadzone"))   # WIP31: no brigade left in the open under fire out of range
+        self.rush = OpeningRush(config.get("rush"))        # WIP31: objectives that look empty at the start
+        self.outgun_mem = {}                               # WIP31: outgunned batteries stepped back
         self.arrived = {}         # WIP16: own unit id -> battle time first seen (reinforcements)
         self.roster_t0 = None
         self.unpack_tries = {}    # battery id -> unpack orders given while it stayed packed
@@ -693,11 +714,16 @@ class Commander:
         self.reinforcer.reset()                            # WIP24
         self.edge.reset()                                  # WIP25
         self.attack_mass.reset()                           # WIP26
+        self.schedule.reset()                              # WIP27
+        self.role_set = False                              # WIP28: temperament drawn for the scenario's role
         self.model_clock = {}
         self.escort_lines = []
         self.exchange.reset()
         self.threat_mem = {}
         self.column.reset()
+        self.deadzone.reset()                              # WIP31
+        self.rush.reset()
+        self.outgun_mem = {}
         self.arrived, self.roster_t0 = {}, None
         self.battery_clock = {}
         self.assault_abandoned, self.discipline, self.flank_mem = False, {}, {}
@@ -748,6 +774,8 @@ class Commander:
         self.remember_foes(state)
         self.exchange.update(state)
         self.note_arrivals(state)
+        self.schedule.update(state)       # WIP27
+        self.set_role_temperament(state)  # WIP28
 
     def remember_foes(self, state):
         """Last known position of every enemy unit seen, for what is out of sight now (fog of war)."""
@@ -764,7 +792,7 @@ class Commander:
     def finish_battle(self, game_result, objectives, log_path, goals=None, result_kind=None):
         """Close the battle in progress: print the report, save it and update the scoreboard."""
         doc = self.config.get("doctrine") or {}
-        if str(doc.get("aggressiveness") or "").lower() == "random" and game_result is not None:
+        if str(doc.get("aggressiveness") or "").lower() in ("random", "scenario") and game_result is not None:
             self.config = apply_doctrine(self.config)        # WIP22: a new general for the next battle
             self.column.cfg.update(self.config.get("column") or {})
         pending, self.pending_phase = getattr(self, "pending_phase", None), None
@@ -883,7 +911,16 @@ class Commander:
         lines += economy_lines(state, self.config.get("ammo_economy"))
         # WIP22: the general's temperament settles objective against losses; grand battery and recon reports
         lines += temperament_mod.temperament_lines(temperament_mod.current(self.config), self.lost_share(),
-                                                   self.config.get("temperament"))
+                                                   self.config.get("temperament"), self.lost_anyway(state))
+        # WIP27 (Salem Church): our own reinforcements (when, where, how many) and the ground round what we hold
+        try:
+            from supply import known_enemies
+            known = known_enemies([u for u in state["units"] if u["side"] == state["playerSide"]])
+            lines += self.schedule.lines(state, objectives or [], known)
+            if not stale:
+                lines += key_ground_lines(state, self.terrain, objectives or [], self.config.get("key_ground"), known)
+        except Exception as e:                            # never let the analysis stop a turn
+            print(f"  key ground / schedule: {e!r}")
         lines += self.grand_battery.lines() + self.recon.lines() + self.reinforcer.lines() + self.attack_mass.lines()
         # WIP26: where to attack an objective the player holds (streams, works, climbs, woods, enemy on each side)
         if not (self.plan_info and self.plan_info.get("mode") in ("DEFEND", "TRADE")):
@@ -1270,6 +1307,30 @@ class Commander:
                                                                     ("ammo", "supply", "mount"))] + new
         return economy_filter(orders, state, self.config.get("ammo_economy"), self.stats)
 
+    def set_role_temperament(self, state):
+        """WIP28: with doctrine.aggressiveness "random" or "scenario", the general of this battle is chosen for the AI's
+        role (attack, defence, mixed: temperament.scenario_role) on its first state, and the server's thresholds
+        follow (apply_doctrine)."""
+        if getattr(self, "role_set", False):
+            return
+        self.role_set = True
+        doc = self.config.get("doctrine") or {}
+        mode = str(doc.get("aggressiveness") or "").strip().lower()
+        tcfg = self.config.get("temperament") or {}
+        if mode not in ("random", "scenario") or tcfg.get("by_role", True) is False:
+            return
+        role = temperament_mod.scenario_role(state)
+        a = temperament_mod.role_aggressiveness(role, mode, tcfg)
+        self.config = apply_doctrine(self.config, a)
+        self.column.cfg.update(self.config.get("column") or {})
+        self.role = role
+        print(f"Doctrine: {role} scenario, {temperament_mod.label(a)} general for this battle (aggressiveness {a:.2f})")
+
+    def lost_anyway(self, state):
+        """WIP27: the player's victory is met right now (the battle is lost unless something changes)."""
+        from goals import player_wins_now
+        return player_wins_now((state or {}).get("battleGoals") or self.goals)
+
     def lost_share(self):
         rep = self.report
         if rep is None or not getattr(rep, "own_start", 0):
@@ -1300,11 +1361,13 @@ class Commander:
         busy = (set(self.assault_groups) | set(self.cav_foot.tracks) | self.escort.escort_ids()
                 | self.striker.busy_ids())
         try:
-            busy |= set(self.column.members()) - {u["id"] for u in state["units"] if u["kind"] == "Artillery"}
+            busy |= set(self.column.members())      # WIP29: its smoothbores too (close support), not the grand battery
         except (AttributeError, TypeError):
             pass
         if self.withdrawal.active():
             return orders
+        if not self.assault_on():
+            busy |= set(outgunned_exposed(state, self.config.get("outgunned")))   # WIP31: no duel when outgunned
         drop, new = self.grand_battery.step(state, orders, terrain, self.column, self.attack_target(state), busy,
                                             self.stats, self.pending_moves)
         rest = [o for o in orders if o["id"] not in drop]
@@ -1317,6 +1380,35 @@ class Commander:
                                                                        if o.get("cmd") == "move"))
         new_ids = {o["id"] for o in new}
         return [o for o in orders if o["id"] not in drop and o["id"] not in new_ids] + new
+
+    def assault_on(self):
+        """WIP31: our assault is under way (column preparing, charging or pressing, or the opening rush)."""
+        a = self.column.active
+        return bool(a and a.get("phase") in ("prepare", "charge", "press")) or bool(self.rush.active)
+
+    def wip31_pass(self, state, orders, terrain):
+        """WIP31 (Gettysburg campaign phases 2026-12-05): opening rush on objectives that look empty, outgunned
+        batteries out of the enemy guns' range, and the dead-zone rule (no brigade left in the open 420-1000 from
+        the enemy); server rally/rotation spots kept out of that band."""
+        if self.withdrawal.active():
+            return orders
+        a = temperament_mod.current(self.config)
+        keep = ("fallback",)
+        busy = set(self.column.members()) | set(self.assault_groups)
+        r_ids, r_new = self.rush.step(state, orders, a, busy, self.pending_moves, self.stats)
+        if r_ids or r_new:
+            orders = [o for o in orders if o["id"] not in r_ids or (not o.get("auto") and o["cmd"] in keep)] + r_new
+        g_ids, g_new = outgunned_orders(state, orders, terrain, self.outgun_mem, self.config.get("outgunned"),
+                                        free=self.assault_on(), pending_moves=self.pending_moves, stats=self.stats)
+        if g_ids:
+            orders = [o for o in orders if o["id"] not in g_ids or o["cmd"] in ("ammo", "supply")] + g_new
+        exempt = busy | set(self.rush.members())
+        orders = self.deadzone.guard(state, orders, terrain)
+        d_ids, d_new = self.deadzone.step(state, orders, terrain, a, exempt, self.pending_moves, self.stats)
+        if d_ids:
+            orders = [o for o in orders if o["id"] not in d_ids or (not o.get("auto") and o["cmd"] in keep)] + d_new
+            print("  Server (WIP31 dead zone): " + "; ".join(self.deadzone.report[:6]))
+        return fix_destinations(state, orders, terrain, self.config.get("deadzone"), stats=self.stats)
 
     def cavalry_foot_pass(self, state, orders):
         """WIP19: the cavalry_foot reflex (cavalry_foot.py) has the last word on cavalry under infantry fire:
@@ -1657,6 +1749,7 @@ class Commander:
             self.battery_clock[o["id"]] = float(state.get("time", 0.0))
         orders = self.wip21_pass(state, self.wip20_pass(state, orders + extra), terrain, True)
         orders = self.wip22_pass(state, orders, terrain)
+        orders = self.wip31_pass(state, orders, terrain)       # WIP31: rush, outgunned guns, dead zone
         orders = self.cavalry_foot_pass(state, orders)
         # WIP22 (Stones River 2026-11-22): routes were drawn in full mode only; in llm_plus every march went straight,
         # along the enemy's line. Now the long moves go round the enemy's fire (routes.Danger) in both modes.
@@ -1752,6 +1845,9 @@ class Commander:
                    + crossing_lines(state, self.terrain, self.config.get("works"))
                    + fortification_lines(state, self.config.get("works"))
                    + open_flank_lines(state, self.terrain, self.config.get("works")))   # WIP18
+        # WIP31: opening rush, dead zone, outgunned guns (the server does them in every mode but llm_only's own)
+        ground += (self.rush.lines(temperament_mod.current(self.config)) + self.deadzone.lines()
+                   + outgunned_lines(state, self.config.get("outgunned")))
         if mode == "llm_plus":
             ground += self.column.lines(state, column_offer(state, self.config.get("column")))
         elif mode == "llm_only":
@@ -1875,13 +1971,17 @@ class Commander:
                     directive = parse_column(load_answer(raw))
                     a_now = temperament_mod.current(self.config)
                     if (directive and not directive.get("cancel") and not self.column.active
-                            and temperament_mod.spent(a_now, self.lost_share(), self.config.get("temperament"))):
+                            and temperament_mod.spent(a_now, self.lost_share(), self.config.get("temperament"),
+                                                      self.lost_anyway(state))):
                         msg = (f"Assault column refused: loss budget spent ({self.lost_share() * 100:.0f} % lost, "
                                f"{temperament_mod.label(a_now)} general)")
                         self.stats["assault columns refused (loss budget spent)"] = \
                             self.stats.get("assault columns refused (loss budget spent)", 0) + 1
                     else:
                         msg = self.column.command(directive, state)
+                    if parse_rush(load_answer(raw)) and self.rush.active:      # WIP31
+                        self.rush.cancel_requested = True
+                        msg = (msg + "; " if msg else "") + "Opening rush: cancel asked by the model"
                 except (ValueError, AttributeError, TypeError):
                     msg = ""
                 if msg:
@@ -2072,6 +2172,7 @@ class Commander:
         orders = filter_orders(orders, state, terrain, ranges, self.config.get("terrain_rules"), self.stats)
         orders = mass_cavalry_charges(state, orders, self.config.get("cavalry"), self.stats)   # WIP24
         orders = self.attack_mass.step(state, orders, self.stats)                        # WIP26
+        orders = self.wip31_pass(state, orders, terrain)                                 # WIP31
         orders = add_routes(orders, state, terrain, self.config.get("routes"), self.stats)
         self.prev_enemy_pos = {u["id"]: (u["x"], u["z"]) for u in state["units"] if u["side"] == state["playerSide"]}
         # last word: capture, steady moves, battery marches that do not happen, wagons at the run (discipline.py)
