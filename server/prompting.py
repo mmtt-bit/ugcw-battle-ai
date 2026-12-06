@@ -131,7 +131,12 @@ ORDERS_SCHEMA = {
                 "from": {"type": "array"},
                 "go": {"type": "boolean"},
                 "cancel": {"type": "boolean"},
+                "add": {"type": "array", "items": {"type": "integer"}},
             },
+        },
+        "opening_rush": {
+            "type": "object",
+            "properties": {"cancel": {"type": "boolean"}},
         },
         "orders": {
             "type": "array",

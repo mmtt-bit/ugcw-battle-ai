@@ -2313,7 +2313,10 @@ class Wip16AssaultColumn(unittest.TestCase):
             self._walk(st, out)
         self.assertTrue(charged, stats)
         self.assertGreaterEqual(len(charged), 8)               # infantry + cavalry
-        self.assertLess(max(lines_at_charge) - min(lines_at_charge), 160 + 2 * 120)   # together: two ranks deep
+        # together: two ranks deep (WIP31: at least 80 % of them; the two half-speed brigades of this test may still
+        # be coming up when the preparation time runs out)
+        lo = min(lines_at_charge)
+        self.assertGreaterEqual(sum(1 for x in lines_at_charge if x - lo < 160 + 2 * 120), 0.8 * len(lines_at_charge))
         self.assertLess(min(lines_at_charge), 550 + 120)
         self.assertIn("assault column steps (every group on the same line)", stats)
         self.assertEqual(col.active["phase"], "press")        # WIP29: it presses after the charge

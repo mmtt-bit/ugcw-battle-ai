@@ -849,3 +849,34 @@ nearer the enemy.
 Artillery is never masked by friendly units (it fires over them in the game): no `fire.unmask` moves for batteries,
 counter-battery and focus fire no longer refused as masked, no FIRE MASKED or FIRE LANES lines for guns. The
 `fire.unmask*` keys remain but have no effect on artillery. Code switch: `ARTILLERY_MASKED` in server/fire.py.
+
+## WIP31 (2026-12-06, Gettysburg campaign phases)
+
+### `column`
+`contact` 650 (was 400). New: `fire_line` 260 and `close_tolerance` 80 (in PREPARE the front rank closes to this
+from the defender it faces and fires), `count_reach` 1200 (the zone count takes every fit member this near the
+contact point), `reinforce_reach` 1600, `reinforce_max` 4, `reinforce_every_s` 60 (TOO FEW: fresh brigades join
+before the cancel wait, which restarts), `withdraw_to` 1150 (a cancelled column steps back this far from the enemy
+or into cover). Doctrine: `prepare_max_s` = 240 - 180 x aggressiveness (was 420 - 300 x a). The charge waits until
+`step_ready` (80 %) of the charging rank is within `rank_gap` + 150 behind the front, or the preparation time is over.
+
+### `deadzone` (new)
+`near` 420, `far` 1000 (the band), `back_to` 1150, `min_back` 450 (a covered spot nearer counts this far from the
+enemy), `cover_min` 1.0 (terrain cover; grass 0.5, wheat 1.15, forest 1.5), `grace_s` 60, `still` 60, `repeat_s` 90,
+`local_radius` 600, `advance_base` 1.6 and `advance_slope` 0.8 (odds needed to close in: base - slope x a),
+`advance_morale` 0.6, `max_per_turn` 10, `hold_s` 240.
+
+### `rush` (new)
+`window_s` 900, `min_aggressiveness` 0.35, `empty_radius` 800, `reach` 1800, `size_base` 1 and `size_slope` 3 (brigades:
+base + slope x a, rounded), `hold_base` 0.5 and `hold_slope` 0.8 (defenders found / rushing men allowed), `reinforce_reach`
+2000, `max_total` 7, `max_s` 900, `spread` 170, `fit_morale` 0.6, `fire_at` 380.
+
+### `outgunned` (new)
+`ratio` 1.5 and `margin` 2 (enemy batteries seen or last seen vs ours), `clearance` 200 (beyond his range),
+`repeat_s` 150.
+
+### `temperament`
+The scenario role counts victory points: under half of them held, "attack"; over half, "defence"; even, "mixed".
+
+### `attack_mass`
+`wait_distance` 1100 (was 700): attackers held short of the odds wait out of the dead zone.

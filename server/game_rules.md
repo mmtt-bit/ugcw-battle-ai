@@ -425,11 +425,31 @@ ARTILLERY
   temperament): the brigades with morale 0.3+ charge again the nearest defenders within 500 and walk onto the
   objective when no defender is left near it; it ends when the objective is ours, the morale falls under 0.3 or
   the time is up. The column takes the smoothbore batteries (on the flanks of its ranks); the rifled ones stay in
-  the grand battery. Bold or reckless general: your cancel is refused in ADVANCE and PREPARE until the column has
-  lost 30 % of its men or its morale nears its cancel line (the column line says so).
+  the grand battery. Bold or reckless general: your cancel is refused in ADVANCE, PREPARE, CHARGE and PRESS until
+  the column has lost 30 % of its men, its morale nears its cancel line, or it has become too weak for the defence
+  (the column line says so).
+- ASSAULT COLUMN (server, WIP31): contact at 650; in PREPARE the front rank closes to about 250 from the defender it
+  faces and fires there, the charging rank follows 160 behind; the charge waits until the charging rank has closed
+  up (or the preparation time is over: 90-200 s by temperament). The zone count takes the whole column (members
+  within 1,200 of the contact point). TOO FEW: fresh brigades within 1,600 join first (up to 4), then the wait
+  restarts. You may add brigades yourself: "assault_column": {"add": [ids]}. A cancelled column (by you or by
+  the server) steps back out of the enemy's range (beyond 1,150 or into cover), except the brigades you give an
+  order of your own the same turn.
+- DEAD ZONE (server, WIP31): a brigade standing in the open 420-1,000 from the enemy for a minute either closes in
+  and fires (attack) when the local odds allow it for your temperament (about 1.45 to 1 for a careful general,
+  0.95 to 1 for a bold one), or steps back beyond 1,150 or into cover. In cover it may stay. Server rally and
+  rotation spots are kept out of that band. The DEAD ZONE line lists what it did.
+- OPENING RUSH (server, WIP31): in the first 15 minutes, an objective not yours with no enemy seen or last seen
+  within 800 gets the nearest fit brigades at once (2 to 4 by temperament; none for a careful general under
+  0.35). If defenders turn up there beyond 0.8-1.2 times the rushing men (by temperament), nearby fresh brigades
+  join; if that is not enough, it is called off and its brigades step back out of range. Stop it with
+  "opening_rush": {"cancel": true}.
+- OUTGUNNED (server, WIP31): when the enemy's batteries seen outnumber yours 1.5 to 1 (and by 2 or more), your
+  batteries in range of his step out of it and do not duel; they fire again for your assault (column in
+  PREPARE, CHARGE or PRESS, or the opening rush).
 - ATTACK HELD / ATTACK FORMING (server): your infantry attack and charge orders on one target need 1.5 times his men
   (2 times when he is in a field work, half when he is shaken; none when he falls back). Short of it the brigades
-  wait 700 from him. Brigades that would arrive at very different times are held until they are within 350 of each
+  wait 1,100 from him (out of his guns' worst fire). Brigades that would arrive at very different times are held until they are within 350 of each
   other, then all go in the same turn. Give the same attack order to all the brigades of one blow.
 - GROUND: guns in forest do 80 % of their damage, in dense forest 70 % (the game's own rules), and see little.
   Batteries belong on open ground (grass, road; scrub and wheat 90 %), on the highest spot behind a steady brigade.

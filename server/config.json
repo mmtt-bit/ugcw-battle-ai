@@ -424,14 +424,21 @@
     "straggler": 700.0,
     "cancel_back": 300.0,
     "charge_floor": 0.75,
-    "contact": 400.0,
+    "contact": 650.0,
     "advance_fire": 350.0,
     "gun_tolerance": 300.0,
     "press_s": 300.0,
     "press_morale": 0.3,
     "press_radius": 500.0,
     "cancel_lock": false,
-    "cancel_lock_loss": 0.3
+    "cancel_lock_loss": 0.3,
+    "fire_line": 260.0,
+    "close_tolerance": 80.0,
+    "count_reach": 1200.0,
+    "reinforce_reach": 1600.0,
+    "reinforce_max": 4,
+    "reinforce_every_s": 60.0,
+    "withdraw_to": 1150.0
   },
   "exchange": {
     "enabled": true,
@@ -980,7 +987,7 @@
     "ratio": 1.5,
     "ratio_works": 2.0,
     "spread": 350.0,
-    "wait_distance": 700.0,
+    "wait_distance": 1100.0,
     "sync_timeout_s": 180.0
   },
   "reinforce": {
@@ -1026,5 +1033,8 @@
     "max_objectives": 2,
     "max_sectors": 5,
     "contact_radius": 1000.0
-  }
+  },
+  "deadzone": {"enabled": true, "near": 420.0, "far": 1000.0, "back_to": 1150.0, "min_back": 450.0, "cover_min": 1.0, "grace_s": 60.0, "still": 60.0, "repeat_s": 90.0, "local_radius": 600.0, "advance_base": 1.6, "advance_slope": 0.8, "advance_morale": 0.6, "max_per_turn": 10, "hold_s": 240.0},
+  "rush": {"enabled": true, "window_s": 900.0, "min_aggressiveness": 0.35, "empty_radius": 800.0, "reach": 1800.0, "size_base": 1.0, "size_slope": 3.0, "hold_base": 0.5, "hold_slope": 0.8, "reinforce_reach": 2000.0, "max_total": 7, "max_s": 900.0, "spread": 170.0, "fit_morale": 0.6, "fire_at": 380.0},
+  "outgunned": {"enabled": true, "ratio": 1.5, "margin": 2, "clearance": 200.0, "repeat_s": 150.0}
 }

@@ -33,7 +33,10 @@ DEFAULT_TEMPERAMENT = {
 
 
 def scenario_role(state):
-    """WIP28: 'attack' when the AI holds none of the objectives, 'defence' when it holds them all, else 'mixed'."""
+    """WIP28: 'attack' when the AI holds none of the objectives, 'defence' when it holds them all, else 'mixed'.
+    WIP31 (Pickett's Charge 2026-12-05: the AI held South Seminary Ridge, 1 of 4 objectives, and got a balanced
+    general for a battle it had to win by attacking): by victory points, the side that holds less than half of them
+    attacks, the side that holds more than half defends; an even split is 'mixed'."""
     player = (state or {}).get("playerSide")
     objs = [o for o in (state or {}).get("objectives") or [] if isinstance(o, dict)]
     if not objs or player is None:
@@ -42,6 +45,18 @@ def scenario_role(state):
     if not ours:
         return "attack"
     if len(ours) == len(objs):
+        return "defence"
+
+    def vp(o):
+        try:
+            return float(o.get("victoryPoints") or 1.0)
+        except (TypeError, ValueError):
+            return 1.0
+    total = sum(vp(o) for o in objs)
+    mine = sum(vp(o) for o in ours)
+    if mine < total / 2.0:
+        return "attack"
+    if mine > total / 2.0:
         return "defence"
     return "mixed"
 

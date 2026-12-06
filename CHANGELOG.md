@@ -2,6 +2,45 @@
 
 ## Unreleased (WIP27, after 0.1.5-beta)
 
+### WIP31 (2026-12-06, Gettysburg campaign phases: close in or stay out of range, see the assault through)
+Server only. Marc (Culp's/Cemetery Hill, Culp's Hill, Pickett's Charge, day 4; four defeats): the AI attacked often
+without firing, walked into fire range or charged and stopped under fire; its artillery was destroyed by his
+stronger guns; it should have concentrated on one objective. On point 6 below: "an objective that looks empty may
+hold units not seen yet: vary it with the general's temperament, let the assault be called off when the attackers
+become too weak for the defence, or add brigades to the wave to make up for it."
+Measured on battle-20261205-153509.jsonl (4 phases):
+- 62-67 % of the infantry's losses in every phase were taken 420-1000 from the nearest enemy (out of its musket
+  range, under his guns), where it spent 62-79 % of its time; 3-13 % of its time in musket range. Last orders there:
+  column lines 25 %, model moves 18 %, rally 14.5 %, rotation 10 %.
+- 8 assault columns: 3 cancelled at the charge line by the zone count, which saw 4,258 of about 12,000 men (only
+  those within 710 of the contact point; front rank at 550 from the objective = 450-570 from the defenders); 5
+  cancelled by the model, after which the brigades stayed where they stood.
+- Pickett's phase: "balanced" general (role mixed: the AI held 1 of 4 objectives); Cemetery Hill empty and Cemetery
+  Ridge 3,352 men at 4 min, 10-11,000 each at 24 min while the column gathered; our 4 guns against 6-8, all lost.
+
+Changes:
+- deadzone.py (new): a brigade standing in the open 420-1000 from the enemy for 60 s closes in (attack) when the
+  local odds allow it for the temperament (1.6 - 0.8 x a), else steps back beyond 1150 or into cover; server
+  rally/rotation/rest spots are kept out of the band; other server moves cannot send it back for 4 minutes.
+- column.py: contact 650; in PREPARE the front rank closes to 260 from the defender it faces and fires, the
+  charging rank follows 160 behind; the charge waits for the charging rank to close up (or the preparation time:
+  doctrine 240 - 180 x a); the zone count takes the whole column (within 1200); TOO FEW: up to 4 fresh brigades
+  within 1600 join before the cancel wait (restarted); "assault_column": {"add": [ids]}; a cancelled column (server
+  or model) steps back out of range (beyond 1150 or into cover); the bold general's lock covers CHARGE and PRESS
+  and is lifted when the column has become too weak for the defence (under charge_floor of its men).
+- temperament.py: scenario role by victory points (the side with less than half of them attacks).
+- rush.py (new): in the first 15 minutes an objective not ours with no enemy seen or last seen within 800 gets
+  round(1 + 3 x a) of the nearest fit brigades at once (none under 0.35); defenders found beyond (0.5 + 0.8 x a)
+  times its men: fresh brigades join (up to 7), else it is called off and steps back; "opening_rush": {"cancel": true}.
+- attack_mass.py: wait_distance 1100 (was 700, inside the dead zone): brigades held for an attack wait out of
+  the band.
+- planner_server.py: the WIP31 pass runs in llm_plus (after the grand battery) and in full mode.
+- outgunned.py (new): enemy batteries >= 1.5 x ours (and 2 more): our batteries in his range step out of it, no duel,
+  out of the grand battery; free again while our assault prepares, charges or presses, or the rush runs.
+- Prompt (column text, JSON schema), game_rules.md, strategy.md (old texts in server/old/*.2026-12-06.md),
+  config.json (column keys, attack_mass.wait_distance, deadzone, rush, outgunned), docs/configuration.md, tests/test_wip31.py (15), the WIP16
+  column test and the WIP26 held-attack test adapted (80 % of the column two ranks deep at the charge).
+
 ### WIP30 (2026-12-05: artillery fires over friendly units)
 Server only. Marc: in the game friendly infantry does not block artillery fire. The server treated a friendly unit
 across a battery's line of fire as masking it: it refused the battery's counter-battery and focus shots, moved

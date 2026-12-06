@@ -1,6 +1,6 @@
 Strategy notes for the AI commander. Edit freely: re-read at every planning pause. The player's notes plus lessons
 from recorded battles. (Previous versions are kept in old/: strategy.2026-11-09.md, strategy.2026-11-13.md, strategy.2026-11-17.md,
-strategy.2026-11-21.md, ..., strategy.2026-12-04.md, strategy.2026-12-04b.md, strategy.2026-12-05.md.)
+strategy.2026-11-21.md, ..., strategy.2026-12-04.md, strategy.2026-12-04b.md, strategy.2026-12-05.md, strategy.2026-12-06.md.)
 Thresholds, distances and what the server enforces are in game_rules.md, not here.
 
 IN EVERY BATTLE
@@ -103,17 +103,21 @@ CHARGES
   2. ADVANCE TOGETHER: move every brigade of the column to the same line, about 200 nearer each turn, and wait
      for the late ones before the next step. Brigades that arrive one by one are shot one by one. A brigade
      that meets the enemy (350) FIRES instead of walking on; never walk under fire without firing back.
-  3. PREPARE where the front rank meets the enemy (400), or at 500-600 from the objective: if the zone round
-     the enemy met is not GO, the front rank and the guns fire until it is worn down; a few minutes (less for
-     a bold general), then decide.
+  3. PREPARE where the front rank meets the enemy (about 650): the front rank CLOSES to musket range of the
+     defenders (about 250) and fires there, the charging rank right behind it; the guns fire. Never stand
+     between 450 and 1,000 from him in the open: out of your range, inside his. If the zone round the enemy met
+     is not GO, fire until it is worn down; one or two minutes for a bold general, a few for a careful one. Too
+     few: bring fresh brigades into the column before giving up.
   4. CHARGE ALL TOGETHER: every unit with morale and stamina 0.5+ charges the nearest defender in the same turn;
      the exhausted hold and fire. Cavalry follows into the routing enemy.
   4b. PRESS IT HOME: after the charge, charge again the nearest defenders and walk onto the objective while the
      brigades keep morale (0.3+); when he steps back, follow him. The first losses of a charge are its price,
      not a reason to stop: a charge called off at the first volley loses the men and gains nothing.
-  5. CALL IT OFF if the column's morale falls under about 0.45, or the zone stays TOO FEW or a fresh enemy reserve
-     comes up: back to the gather line, all together. A BOLD general does not call it off before it has lost
-     about 30 % of its men (the server refuses the cancel until then).
+  5. CALL IT OFF if the column's morale falls under about 0.45, or the zone stays TOO FEW after the
+     reinforcements, or a fresh enemy reserve comes up: back OUT OF HIS RANGE (beyond about 1,100, or into cover),
+     all together, never to a line 600-900 from him. A BOLD general does not call it off before it has lost about
+     30 % of its men or has become too weak for the defence (the server refuses the cancel until then). Calling
+     it off and leaving the brigades where they stand is the worst of both: they die without hitting back.
   In llm_plus mode the server can run these steps for you ("assault_column" in your answer).
 - ENVELOPMENT: with the numbers, do not come from one side only. Two or three columns (or a column and the
   reinforcements already on the enemy's flank) arriving at the same time from different directions split the
@@ -277,6 +281,14 @@ CHAINED BATTLES (several phases on several maps)
   up a position rather than a brigade, and never spend brigades for kills.
 
 LESSONS FROM RECORDED BATTLES
+- 2026-12-05 evening, Gettysburg campaign phases (Culp's and Cemetery Hill, Culp's Hill, Pickett's Charge, day 4;
+  four defeats, Pickett's: 19,402 of 20,905 lost against 1,652 seen): two thirds of the infantry's losses in every
+  phase came while it stood 420-1,000 from the enemy, out of its own musket range, under his guns; it spent 3-13 %
+  of its time in range and almost none at charge distance. 8 assault columns: 3 cancelled at the charge line with
+  the column counted short (4,258 of about 12,000 men), 5 cancelled by the model, which then left the brigades
+  where they stood. At the start of Pickett's phase Cemetery Hill was empty and Cemetery Ridge held 3,352 men; the
+  column gathered for 13 minutes and found 10,000 on each. Close in and fire, or stay out of his range; take an
+  empty objective at once; once committed, see it through or pull right back.
 - 2026-12-05, Gettysburg day 2 (Devil's Den and the ridges, bold general; defeat, 15,018 of 25,399 lost against
   4,111 seen) and day 1 (defeat, 0.14): the columns walked 1,250 -> 550 from the objective step by step under fire
   without firing; one was cancelled at 750; the one that charged (6 brigades, 117 min) was walked back 1-4 minutes
